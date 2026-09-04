@@ -8,21 +8,21 @@ ask. Do not invent a requirement and do not silently pick an interpretation.
 
 ## Current milestone
 
-**M0.2 — vehicle detection on a local video file.**
+**M0.4 — calibration and line-crossing speed estimation.**
+
+M0.3 (tracking) is done — see `docs/progress.md` for the verification
+evidence and `Known issues` below for what to carry forward.
 
 In scope right now:
-- environment and model verification
-- video metadata inspection
-- reading and displaying frames
-- YOLO detection filtered to the four vehicle classes
-- drawing bounding boxes, class labels, confidence
-- an FPS readout
+- calibration: homography computed from 4 ground-plane points
+- the measurement zone: entry and exit lines
+- line-crossing speed estimation (FR-12)
+- timing source correctness for file sources — elapsed time from frame
+  index / declared FPS, not wall-clock (FR-13)
 
 **Explicitly out of scope. Do not implement these, even partially, even if it
 seems trivial or helpful:**
-- object tracking or track IDs (that is M0.3)
-- speed estimation, virtual lines, measurement zones (M0.4)
-- homography or calibration (M0.4)
+- continuous/homography-based speed estimation over a sliding window (M3)
 - FastAPI, any HTTP server, any API endpoint (M1)
 - any database, ORM, or migration (M1)
 - any frontend, HTML, or JavaScript (M1)
@@ -31,6 +31,31 @@ seems trivial or helpful:**
 
 If a task appears to require something from the out-of-scope list, stop and tell
 me rather than building it.
+
+## Known issues
+
+Carried forward from the M0.3 tracking audit (`docs/progress.md` has full
+evidence). None of these block M0.4, but keep them in mind wherever M0.4
+code depends on track ID continuity or class labels:
+
+- **One confirmed fragmentation-type ID switch**, found only by manual
+  visual review, not by automated per-ID heuristics: a motorcyclist tracked
+  as `ID 11` (mislabeled `car`), lost, then reacquired as `ID 19` (correctly
+  `motorcycle`) a few frames later, in `video1_dev.mp4`. M0.4's line-crossing
+  logic (FR-12) must handle a track that never reaches the exit line
+  (timeout, no record) — this is a concrete case of why that path matters,
+  not a hypothetical.
+- **Duplicate "ghost" tracks:** two overlapping IDs on the same physical
+  rider observed simultaneously (near the motorcycle confidence floor of
+  0.12).
+- **44% of tracks in one full-video run lasted fewer than 5 frames** —
+  mostly flicker/ghost tracks, not real vehicles. A short-lived track
+  crossing the entry line but not the exit line should time out cleanly
+  under FR-12, not produce a bad record.
+- **Classification instability** on a handful of tracks (class flips
+  between `car` and `motorcycle` while the track ID itself stays stable).
+  Does not affect FR-12 (keyed on ID, not class) but would affect any
+  per-class reporting.
 
 ## Project conventions
 
