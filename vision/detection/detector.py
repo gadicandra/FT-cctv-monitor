@@ -1,11 +1,12 @@
-"""YOLO vehicle detector, filtered to the four vehicle classes only (FR-09)."""
+"""YOLO vehicle detector, filtered to the enabled vehicle classes only (FR-09,
+vision/config.py)."""
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 from ultralytics import YOLO
 
-from vision.config import VEHICLE_CLASS_IDS
+from vision.config import CLASS_CONFIDENCE_THRESHOLDS, VEHICLE_CLASS_IDS, YOLO_RAW_CONFIDENCE
 
 
 @dataclass
@@ -17,16 +18,20 @@ class Detection:
 
 
 class VehicleDetector:
-    def __init__(self, model_path: str | Path, confidence_threshold: float, inference_size: int) -> None:
+    def __init__(self, model_path: str | Path, inference_size: int) -> None:
         self.model = YOLO(str(model_path))
-        self.confidence_threshold = confidence_threshold
         self.inference_size = inference_size
 
     def detect(self, frame: np.ndarray) -> list[Detection]:
-        """Run detection on one frame. Discards every class except the four vehicle classes."""
+        """Run detection on one frame, then apply vision/config.py's per-class
+        confidence thresholds. Discards every class except the enabled vehicle classes."""
         # `classes=` restricts YOLO's own output/NMS to these class IDs, so
         # non-vehicle detections never exist in `results` at all -- nothing
         # to filter out afterwards.
+        #
+        # `conf=YOLO_RAW_CONFIDENCE` is deliberately below every value in
+        # CLASS_CONFIDENCE_THRESHOLDS -- otherwise YOLO would discard a
+        # detection before the per-class filter below ever saw it.
         #
         # `results.boxes.xyxy` comes back in the ORIGINAL frame's coordinate
         # space even though inference itself ran at `self.inference_size`:
@@ -35,7 +40,7 @@ class VehicleDetector:
         results = self.model.predict(
             frame,
             imgsz=self.inference_size,
-            conf=self.confidence_threshold,
+            conf=YOLO_RAW_CONFIDENCE,
             classes=list(VEHICLE_CLASS_IDS.keys()),
             verbose=False,
         )[0]
@@ -43,12 +48,15 @@ class VehicleDetector:
         detections = []
         for box in results.boxes:
             class_id = int(box.cls[0])
+            confidence = float(box.conf[0])
+            if confidence < CLASS_CONFIDENCE_THRESHOLDS[class_id]:
+                continue
             x1, y1, x2, y2 = box.xyxy[0].tolist()
             detections.append(
                 Detection(
                     class_id=class_id,
                     class_name=VEHICLE_CLASS_IDS[class_id],
-                    confidence=float(box.conf[0]),
+                    confidence=confidence,
                     box=(int(x1), int(y1), int(x2), int(y2)),
                 )
             )

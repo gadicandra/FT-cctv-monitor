@@ -11,7 +11,7 @@ import cv2
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))  # so `import vision` works when run directly
 
-from vision.config import DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_INFERENCE_SIZE  # noqa: E402
+from vision.config import DEFAULT_INFERENCE_SIZE  # noqa: E402
 from vision.detection.detector import VehicleDetector  # noqa: E402
 from vision.video.annotate import annotate_frame  # noqa: E402
 from vision.video.capture import VideoFileCapture  # noqa: E402
@@ -34,9 +34,6 @@ def main() -> None:
     parser.add_argument("video", type=Path, help="Path to the video file")
     parser.add_argument("--frame-index", type=int, default=0, help="Frame index to detect on (default: 0)")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH, help="Path to YOLO weights")
-    parser.add_argument(
-        "--confidence", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD, help="Confidence threshold"
-    )
     parser.add_argument("--imgsz", type=int, default=DEFAULT_INFERENCE_SIZE, help="Inference image size")
     parser.add_argument(
         "--output",
@@ -49,7 +46,7 @@ def main() -> None:
     with VideoFileCapture(args.video) as capture:
         frame = read_frame_at(capture, args.frame_index)
 
-    detector = VehicleDetector(args.model, args.confidence, args.imgsz)
+    detector = VehicleDetector(args.model, args.imgsz)
     detections = detector.detect(frame)
     annotated = annotate_frame(frame, detections)
 
