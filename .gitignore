@@ -1,0 +1,33 @@
+# Virtual Environment
+.venv/
+env/
+venv/
+
+# Python Cache & Build Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Model Weights
+models/*.pt
+models/*.onnx
+models/*.engine
+
+# Dataset Videos & Snapshots
+datasets/videos/*
+!datasets/videos/.gitkeep
+datasets/samples/*
+!datasets/samples/.gitkeep
+
+# Pipeline Outputs
+outputs/*
+!outputs/.gitkeep
+
+# Environment & IDE
+.env*
+.DS_Store
+.vscode/
+.idea/
