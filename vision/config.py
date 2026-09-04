@@ -38,3 +38,9 @@ YOLO_RAW_CONFIDENCE = 0.10
 # native resolution costs roughly 3x the compute for negligible accuracy
 # gain on vehicle-sized objects.
 DEFAULT_INFERENCE_SIZE = 640
+
+# Ground-contact-point trail length for the M0.3 tracking-stability check
+# (scripts/test_tracking.py). 30 points at the validation clip's 30fps is
+# about 1 second of recent movement -- long enough to see whether a track's
+# path is smooth or has jumped to a different vehicle.
+TRACKING_TRAIL_LENGTH = 30
