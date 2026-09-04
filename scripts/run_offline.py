@@ -1,7 +1,8 @@
-"""Offline detection pipeline: read a video, detect vehicles frame by frame,
-annotate, and display and/or write the result.
+"""Offline tracking pipeline: read a video, detect and track vehicles frame
+by frame, annotate, and display and/or write the result.
 
-M0.2 scope: detection only. No tracking (M0.3), no speed estimation (M0.4).
+M0.3 scope: tracking (FR-10, FR-11) integrated into the full-video loop.
+No speed estimation, no calibration (M0.4).
 """
 import argparse
 import sys
@@ -14,33 +15,40 @@ import cv2
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))  # so `import vision` works when run directly
 
-from vision.config import DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_INFERENCE_SIZE  # noqa: E402
-from vision.detection.detector import VehicleDetector  # noqa: E402
-from vision.video.annotate import annotate_frame, draw_fps_overlay  # noqa: E402
+from vision.config import DEFAULT_INFERENCE_SIZE, TRACKING_TRAIL_LENGTH  # noqa: E402
+from vision.tracking.tracker import VehicleTracker  # noqa: E402
+from vision.video.annotate import annotate_tracking_frame, draw_fps_overlay  # noqa: E402
 from vision.video.capture import VideoFileCapture, VideoOpenError  # noqa: E402
 
 DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "yolo11n.pt"
+DEFAULT_OUTPUT_DIR = REPO_ROOT / "outputs" / "processed_videos"
 
 # "Moving average over the last 30 frames" for processing FPS -- computed as
 # (frames in window) / (total time in window), not an average of per-frame
 # instantaneous rates, which would overweight occasional fast frames.
 PROCESSING_FPS_WINDOW = 30
 
+# A track that only ever matched a handful of frames is more likely a
+# flicker/false track (see M0.3 test_tracking.py findings) than a real
+# vehicle traversal -- reported separately in the summary so it's visible
+# without eyeballing the annotated video.
+SHORT_TRACK_FRAME_THRESHOLD = 5
 
-def run(capture: VideoFileCapture, detector: VehicleDetector, args: argparse.Namespace) -> None:
+
+def run(capture: VideoFileCapture, tracker: VehicleTracker, output_path: Path, args: argparse.Namespace) -> None:
     video_fps = capture.fps
     width, height = capture.resolution
 
-    writer = None
-    if args.output is not None:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-        writer = cv2.VideoWriter(str(args.output), fourcc, video_fps, (width, height))
-        if not writer.isOpened():
-            raise RuntimeError(f"Could not open output file for writing: {args.output}")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(output_path), fourcc, video_fps, (width, height))
+    if not writer.isOpened():
+        raise RuntimeError(f"Could not open output file for writing: {output_path}")
 
     frame_durations: deque[float] = deque(maxlen=PROCESSING_FPS_WINDOW)
     class_counts: Counter[str] = Counter()
+    track_frame_counts: Counter[int] = Counter()
+    trails: dict[int, deque[tuple[int, int]]] = {}
     frame_count = 0
     quit_requested = False
 
@@ -50,11 +58,14 @@ def run(capture: VideoFileCapture, detector: VehicleDetector, args: argparse.Nam
         for frame in capture.frames():
             frame_start = time.perf_counter()
 
-            detections = detector.detect(frame)
-            for det in detections:
-                class_counts[det.class_name] += 1
+            tracked_vehicles = tracker.track(frame)
+            for vehicle in tracked_vehicles:
+                class_counts[vehicle.class_name] += 1
+                track_frame_counts[vehicle.track_id] += 1
+                trail = trails.setdefault(vehicle.track_id, deque(maxlen=TRACKING_TRAIL_LENGTH))
+                trail.append(vehicle.ground_contact_point)
 
-            annotated = annotate_frame(frame, detections)
+            annotated = annotate_tracking_frame(frame, tracked_vehicles, trails)
 
             frame_duration = time.perf_counter() - frame_start
             frame_durations.append(frame_duration)
@@ -63,8 +74,7 @@ def run(capture: VideoFileCapture, detector: VehicleDetector, args: argparse.Nam
 
             draw_fps_overlay(annotated, video_fps, processing_fps)
 
-            if writer is not None:
-                writer.write(annotated)
+            writer.write(annotated)
 
             if args.display:
                 cv2.imshow("run_offline", annotated)
@@ -74,24 +84,35 @@ def run(capture: VideoFileCapture, detector: VehicleDetector, args: argparse.Nam
 
             frame_count += 1
     finally:
-        if writer is not None:
-            writer.release()
+        writer.release()
         if args.display:
             cv2.destroyAllWindows()
 
     elapsed = time.perf_counter() - pipeline_start
     avg_processing_fps = frame_count / elapsed if elapsed > 0 else 0.0
 
+    unique_track_ids = len(track_frame_counts)
+    short_tracks = sorted(
+        track_id for track_id, count in track_frame_counts.items() if count < SHORT_TRACK_FRAME_THRESHOLD
+    )
+    avg_track_duration = (
+        sum(track_frame_counts.values()) / unique_track_ids if unique_track_ids > 0 else 0.0
+    )
+
     print()
     print("=" * 50)
     print("SUMMARY")
     print("=" * 50)
-    print(f"video:                  {args.video.name}")
+    print(f"video:                     {args.video.name}")
+    print(f"output:                    {output_path}")
     if quit_requested:
-        print("stopped early:          yes ('q' pressed)")
-    print(f"total frames processed: {frame_count}")
-    print(f"wall-clock elapsed:     {elapsed:.2f}s")
-    print(f"average processing FPS: {avg_processing_fps:.2f}")
+        print("stopped early:             yes ('q' pressed)")
+    print(f"total frames processed:    {frame_count}")
+    print(f"wall-clock elapsed:        {elapsed:.2f}s")
+    print(f"average processing FPS:    {avg_processing_fps:.2f}  (compare against M0.2's detection-only FPS for tracking overhead)")
+    print(f"unique track IDs assigned: {unique_track_ids}")
+    print(f"tracks < {SHORT_TRACK_FRAME_THRESHOLD} frames (likely noise): {len(short_tracks)} -> {short_tracks}")
+    print(f"average track duration:   {avg_track_duration:.1f} frames")
     print("detections by class:")
     if class_counts:
         for class_name, count in sorted(class_counts.items()):
@@ -104,10 +125,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video", type=Path, help="Path to the input video file")
     parser.add_argument(
-        "--output", type=Path, default=None, help="Optional path to write the annotated video to"
-    )
-    parser.add_argument(
-        "--confidence", type=float, default=DEFAULT_CONFIDENCE_THRESHOLD, help="Confidence threshold"
+        "--output",
+        type=Path,
+        default=None,
+        help="Path to write the annotated video to (default: outputs/processed_videos/<video-stem>_tracked.mp4)",
     )
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH, help="Path to YOLO weights")
     parser.add_argument("--imgsz", type=int, default=DEFAULT_INFERENCE_SIZE, help="Inference image size")
@@ -119,10 +140,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    output_path = args.output or DEFAULT_OUTPUT_DIR / f"{args.video.stem}_tracked.mp4"
+
     try:
         with VideoFileCapture(args.video) as capture:
-            detector = VehicleDetector(args.model, args.confidence, args.imgsz)
-            run(capture, detector, args)
+            tracker = VehicleTracker(args.model, args.imgsz)
+            run(capture, tracker, output_path, args)
     except (FileNotFoundError, VideoOpenError) as exc:
         print(f"Error: {exc}")
         sys.exit(1)
