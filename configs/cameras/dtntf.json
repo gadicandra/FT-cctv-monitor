@@ -1,0 +1,19 @@
+{
+  "camera_name": "DTNTF",
+  "source_videos": ["datasets/videos/Video_DTNTF_2.mp4"],
+  "frame_width": 1464,
+  "frame_height": 828,
+  "video_fps": 29.583333,
+  "calibration": {
+    "image_points": [[329, 282], [645, 165], [1301, 398], [698, 767]],
+    "world_width_m": 6.0,
+    "world_height_m": 25.0,
+    "entry_line": [[355, 316], [1070, 316]],
+    "exit_line": [[698, 767], [1301, 398]],
+    "zone_distance_m": 12.9784,
+    "zone_distance_note": "Entry line was moved inside the quadrilateral (not on its far edge P1-P2) because YOLO does not reliably detect vehicles that far away in this camera's FOV -- see outputs/debug/crossing_debug.jpg. zone_distance_m is therefore NOT world_height_m (25.0m, the quad's own far-to-near extent); it is the entry-to-exit distance computed by transforming both lines' midpoints through the homography derived from image_points/world_width_m/world_height_m. Recomputed live by scripts/run_speed.py from entry_line/exit_line each run -- this stored value is a record of that computation, not an independent input."
+  },
+  "speed_limit_kmh": 30,
+  "direction_a_label": "masuk",
+  "direction_b_label": "keluar"
+}
