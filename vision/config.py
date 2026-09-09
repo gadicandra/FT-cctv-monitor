@@ -44,3 +44,28 @@ DEFAULT_INFERENCE_SIZE = 640
 # about 1 second of recent movement -- long enough to see whether a track's
 # path is smooth or has jumped to a different vehicle.
 TRACKING_TRAIL_LENGTH = 30
+
+# FR-12: plausibility window for line-crossing speed estimates. Speeds
+# outside this range are flagged "implausible" and excluded from statistics,
+# but still stored -- silent partial measurements are a defect per FR-12.
+MIN_PLAUSIBLE_SPEED_KMH = 3.0
+MAX_PLAUSIBLE_SPEED_KMH = 150.0
+
+# FR-12: default frame limit for a track that crossed the entry (or exit)
+# line but never reaches the other one. ~5s at the validation clips' 30fps --
+# long enough for a real vehicle to cross a realistic zone, short enough not
+# to hold stale state for tracks ByteTrack has already dropped.
+DEFAULT_ZONE_TIMEOUT_FRAMES = 150
+
+# FR-06: a computed homography is verified by round-tripping the 4
+# calibration points through its inverse; each point's reprojection error
+# must be under this many pixels or the calibration is rejected.
+REPROJECTION_ERROR_THRESHOLD_PX = 2.0
+
+# A track whose first-to-last ground-contact point displacement is below
+# this many pixels is treated as a parked/static object or flicker artefact,
+# not real traffic, and is excluded from speed estimation. Derived from the
+# DTNTF diagnosis (outputs/debug/crossing_debug.jpg): real moving vehicles
+# displaced 700+ px over their tracked lifetime, while parked-motorcycle
+# flicker tracks displaced at most ~40px.
+MIN_TRACK_DISPLACEMENT_PX = 100
