@@ -39,6 +39,20 @@ def ground_contact_point(box: tuple[int, int, int, int]) -> tuple[int, int]:
     return ((x1 + x2) // 2, y2)
 
 
+def track_displacement(ground_contact_points: list[tuple[int, int]]) -> float:
+    """Straight-line distance in pixels between a track's first and last
+    ground-contact point, over its whole tracked lifetime.
+
+    Used to tell real moving traffic apart from a parked vehicle or a
+    flicker/ghost track (both stay near one spot): see
+    vision.config.MIN_TRACK_DISPLACEMENT_PX.
+    """
+    if len(ground_contact_points) < 2:
+        return 0.0
+    (x1, y1), (x2, y2) = ground_contact_points[0], ground_contact_points[-1]
+    return ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+
+
 class VehicleTracker:
     def __init__(self, model_path: str | Path, inference_size: int) -> None:
         self.model = YOLO(str(model_path))
