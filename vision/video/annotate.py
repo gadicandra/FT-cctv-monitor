@@ -33,6 +33,26 @@ GROUND_CONTACT_COLOR = (0, 0, 255)
 TRAIL_MAX_THICKNESS = 4
 TRAIL_MIN_THICKNESS = 1
 
+# FR-06/FR-08 zone overlay: same entry/exit color convention as
+# scripts/select_calibration_points.py, so the calibration tool's screenshot
+# and this pipeline's video read as the same zone.
+ZONE_FILL_COLOR = (0, 255, 255)   # yellow
+ZONE_FILL_ALPHA = 0.15
+ZONE_LINE_THICKNESS = 2
+ENTRY_LINE_COLOR = (255, 0, 0)    # blue
+EXIT_LINE_COLOR = (0, 0, 255)     # red
+ZONE_LABEL_FONT = cv2.FONT_HERSHEY_SIMPLEX
+ZONE_LABEL_SCALE = 0.6
+ZONE_LABEL_THICKNESS = 2
+
+SPEED_LABEL_FONT = cv2.FONT_HERSHEY_SIMPLEX
+SPEED_LABEL_SCALE = 0.6
+SPEED_LABEL_THICKNESS = 2
+SPEED_LABEL_TEXT_COLOR = (255, 255, 255)
+SPEED_LABEL_BG_COLOR = (0, 130, 0)
+SPEED_LABEL_BG_COLOR_IMPLAUSIBLE = (0, 0, 180)
+SPEED_LABEL_PADDING = 4
+
 
 def annotate_frame(frame: np.ndarray, detections: list[Detection]) -> np.ndarray:
     annotated = frame.copy()
@@ -160,6 +180,59 @@ def annotate_tracking_frame(
         )
 
     return annotated
+
+
+def draw_zone_overlay(
+    frame: np.ndarray,
+    quad_points: list[tuple[int, int]],
+    entry_line: tuple[tuple[int, int], tuple[int, int]],
+    exit_line: tuple[tuple[int, int], tuple[int, int]],
+) -> np.ndarray:
+    """Draw the calibrated ground-plane quadrilateral (FR-06, semi-transparent
+    fill) and the entry/exit measurement lines (FR-08), so the video is
+    visible proof of which calibration speed estimation is actually using.
+
+    Mutates `frame` in place.
+    """
+    quad = np.array(quad_points, dtype=np.int32)
+    overlay = frame.copy()
+    cv2.fillPoly(overlay, [quad], ZONE_FILL_COLOR)
+    cv2.addWeighted(overlay, ZONE_FILL_ALPHA, frame, 1 - ZONE_FILL_ALPHA, 0, dst=frame)
+
+    entry_p1, entry_p2 = entry_line
+    exit_p1, exit_p2 = exit_line
+    cv2.line(frame, entry_p1, entry_p2, ENTRY_LINE_COLOR, ZONE_LINE_THICKNESS, cv2.LINE_AA)
+    cv2.line(frame, exit_p1, exit_p2, EXIT_LINE_COLOR, ZONE_LINE_THICKNESS, cv2.LINE_AA)
+    cv2.putText(frame, "ENTRY", entry_p1, ZONE_LABEL_FONT, ZONE_LABEL_SCALE, ENTRY_LINE_COLOR, ZONE_LABEL_THICKNESS, cv2.LINE_AA)
+    cv2.putText(frame, "EXIT", exit_p1, ZONE_LABEL_FONT, ZONE_LABEL_SCALE, EXIT_LINE_COLOR, ZONE_LABEL_THICKNESS, cv2.LINE_AA)
+
+    return frame
+
+
+def draw_speed_label(
+    frame: np.ndarray, box: tuple[int, int, int, int], text: str, implausible: bool = False
+) -> np.ndarray:
+    """Draw a speed label beside a vehicle's box, once its zone traversal has
+    completed. Mutates `frame` in place."""
+    x1, y1, x2, _ = box
+    frame_width = frame.shape[1]
+
+    (text_w, text_h), baseline = cv2.getTextSize(text, SPEED_LABEL_FONT, SPEED_LABEL_SCALE, SPEED_LABEL_THICKNESS)
+    label_left = min(x2 + SPEED_LABEL_PADDING, frame_width - text_w - 2 * SPEED_LABEL_PADDING)
+    label_top = y1
+    bg_color = SPEED_LABEL_BG_COLOR_IMPLAUSIBLE if implausible else SPEED_LABEL_BG_COLOR
+
+    cv2.rectangle(
+        frame,
+        (label_left, label_top),
+        (label_left + text_w + 2 * SPEED_LABEL_PADDING, label_top + text_h + baseline + 2 * SPEED_LABEL_PADDING),
+        bg_color,
+        cv2.FILLED,
+    )
+    text_origin = (label_left + SPEED_LABEL_PADDING, label_top + text_h + SPEED_LABEL_PADDING)
+    cv2.putText(frame, text, text_origin, SPEED_LABEL_FONT, SPEED_LABEL_SCALE, SPEED_LABEL_TEXT_COLOR, SPEED_LABEL_THICKNESS, cv2.LINE_AA)
+
+    return frame
 
 
 def draw_fps_overlay(frame: np.ndarray, video_fps: float, processing_fps: float) -> np.ndarray:

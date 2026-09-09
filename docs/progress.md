@@ -1,5 +1,134 @@
 # Progress log
 
+## M0.4 — calibration and line-crossing speed estimation (2026-09-08)
+
+### FR-06 (homography) and FR-08 (measurement zone): three calibration iterations
+
+The DTNTF camera (`Video_DTNTF_2.mp4`, 1464x828, standardized to this
+resolution mid-M0.4 — see below) needed three calibration attempts before
+producing a usable entry line, each for a different reason:
+
+1. **`Video_DTNTF.mp4` (old, 1464x550, now archived — not used for
+   development past this point).** Entry line sat at the very top of the
+   frame (the calibration quad's own far edge). `scripts/run_speed.py`
+   showed 6 of 9 entered vehicles (67%) timing out before the exit line.
+2. **`Video_DTNTF_2.mp4` (1464x828), first attempt.** Quad geometrically
+   correct — margins confirmed, transverse to the road, confirmed by visual
+   review — but the *same* failure recurred: 0 of 8 entered vehicles
+   completed. A frame-by-frame diagnostic (`crosses_line()` called directly
+   on real tracked trajectories, plus a raw YOLO pass at the 0.10 confidence
+   floor) proved the entry line sat outside YOLO's actual detection range in
+   this wider FOV: every real vehicle's first-ever tracked point was already
+   past the entry line. Confirmed this was a detector/FOV limitation, not a
+   `crosses_line()` bug, by replaying real consecutive-frame pairs through
+   it directly and getting the mathematically correct `False` every time.
+   Debug visualization: `outputs/debug/crossing_debug.jpg`.
+3. **Entry line repositioned from real data.** Moved off the quad's far
+   edge (`P1->P2`) to a new line derived from the 6 confirmed real
+   vehicles' first-detected `y` positions (mean ≈281px, +35px stabilization
+   margin → y=316), with both endpoints placed on the *already-confirmed*
+   quad's own left/right edges (interpolated at that y, not re-clicked).
+   The quadrilateral (`image_points`) itself was never changed across any
+   of this — only `entry_line`.
+
+**Reprojection error: 0.000000px** on all 4 quadrilateral points throughout
+(the quad was never touched). **Zone distance: 12.9784m**, computed via
+homography (`vision/calibration/homography.py::compute_zone_distance`), not
+equal to `world_height_m` (25.0m) since the entry line no longer coincides
+with the quad's far edge — recorded with a `zone_distance_note` field in
+`configs/cameras/dtntf.json` explaining why.
+
+Zone length is short of PRD §8.4's recommended 20-30m, because of the
+detector blind spot at the far end of this camera's FOV, not a calibration
+choice. Recomputing PRD §8.4's worst-case timing-error method directly from
+this system's actual measured fps (29.583333, not the 15fps PRD's own table
+implies) and the actual 12.9784m zone: **~2.9% at 40 km/h** (1.82% at the
+observed mean of 25.1 km/h, 2.44% at the observed max of 33.7 km/h) — a
+naive length-only rescaling of PRD's own 10m/40km/h row would suggest 5.7%,
+but that assumes PRD's implicit 15fps reference camera, and this camera
+runs at roughly double that, which roughly halves the real per-frame
+timing uncertainty. Still worth a longer zone in a future recalibration
+once the detector's blind spot is addressed separately (e.g. tuned
+confidence thresholds for distant/small objects, or a camera
+position/zoom change) — accepted for M0.4, not treated as fixed.
+
+### FR-12 bug fix: `crosses_line()` on-the-line edge case
+
+`crosses_line()`'s original design deliberately treats a point landing
+exactly on the line (`side == 0`) as "not crossing," needed to correctly
+reject a vehicle moving *along* the line rather than through it. This has a
+real failure mode: if a track's sampled trajectory lands exactly on the
+line for one frame, the true crossing gets split into `(before, on-line)`
+and `(on-line, after)` pairs, and *neither* resolves as a crossing under
+the original 2-point-only contract — silently losing 2 of 6 real
+completions in the calibration-3 run above (tracks 42 and 166).
+
+Fixed by adding `crosses_line_carrying_forward()`
+(`vision/speed/line_crossing.py`): tracks a per-line "last unambiguous
+reference point" that is not advanced past an on-the-line point, so the
+crossing test compares against the true last-known side regardless of how
+many consecutive frames sit on the line. `crosses_line()` itself is
+unchanged (still correct, still tested standalone) — `SpeedEstimator` now
+keeps two of these reference points per pending track
+(`entry_reference_point`, `exit_reference_point`) instead of one shared
+`prev_point`. Tested in
+`tests/unit/test_line_crossing.py::TestCrossesLineCarryingForward` (3/3
+pass): on-line-then-opposite-side detects a crossing, on-line-then-same-side
+does not, multiple consecutive on-line points are handled without crashing
+or resolving early. Full suite after the fix: 25/25 pass.
+
+### Speed results (`Video_DTNTF_2.mp4`, `scripts/run_speed.py`)
+
+| | |
+|---|---|
+| Vehicles completed the zone | 5 / 6 real vehicles identified in diagnosis (83%) |
+| Speed range | 20.0 - 33.7 km/h |
+| Mean / median | 25.1 / 24.2 km/h |
+| Implausible (FR-12, 3-150 km/h window) | 0 |
+| Direction | 5 `masuk`, 0 `keluar` |
+
+All plausible for a residential/campus road with visible speed bumps. The
+33.7 km/h motorcycle exceeds the configured `speed_limit_kmh: 30` but is
+still well inside FR-12's plausibility window — overspeed *flagging* is
+FR-15 (M1), not built yet, so this is recorded, not flagged.
+`outputs/speed_records/dtntf_speeds.csv` columns: `track_id,
+vehicle_class, speed_kmh, direction, entry_frame, exit_frame,
+elapsed_seconds, zone_distance_m, quality_flag`.
+
+### Ghost-track filtering
+
+27 of 33 tracked objects in `Video_DTNTF_2.mp4` were static/parked
+motorcycles or flicker artifacts sitting near the entry line's earlier
+(rejected) position — none moved more than ~40px over their tracked
+lifetime, vs. 700+ px for a real vehicle traversal.
+`vision.config.MIN_TRACK_DISPLACEMENT_PX = 100` +
+`vision.tracking.tracker.track_displacement()` filter these out in a
+pre-pass (`scripts/run_speed.py::find_ghost_track_ids`) before they ever
+reach `SpeedEstimator`, preventing false entry crossings. This pre-pass
+doubles per-video processing time (one tracking-only pass, one full pass)
+— accepted for now, not optimized.
+
+### Known limitations carried into M0.5
+
+- **Track 76 lost to tracking fragmentation** before reaching the exit
+  line (last seen frame 409, mid-zone) — the same class of ID-fragmentation
+  issue documented in M0.3 (`ID 11 -> 19` in `video1_dev.mp4`), now
+  confirmed on a second video. Not fixed this milestone (explicitly
+  deferred, not a crossing-logic issue).
+- **Ghost-track filtering is brute-force**: a fixed 100px total-displacement
+  threshold, derived from this one video's data, not a principled model of
+  "parked vs. moving." Works here; may need tuning per camera/footage.
+- **No `keluar` (outbound) vehicles observed** in this clip — direction
+  handling (`direction_b`, exit-then-entry) is unit-tested but has zero
+  real-world completions to confirm against. A traffic-pattern property of
+  this specific clip, not a code gap.
+- **No ground-truth speed measurements yet** (GPS or stopwatch) — every
+  number above is "plausible," not "validated." M0.5's job.
+- **Zone length (12.98m) is short of PRD §8.4's 20-30m recommendation**,
+  due to the detector's blind spot at the far end of this camera's FOV (see
+  above) — accepted for M0.4, should be revisited before this becomes a
+  production calibration.
+
 ## M0.2 — confidence-distribution review (2026-09-04)
 
 Visual review of the annotated M0.2 output on `video1_dev.mp4` found false
