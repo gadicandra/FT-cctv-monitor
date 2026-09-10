@@ -1,5 +1,148 @@
 # Progress log
 
+## M0.5 — accuracy v1 (2026-09-10)
+
+Full numbers, per-vehicle detail, and all caveats live in
+`docs/accuracy_report.md` (PRD §17.4 format) — this section is the
+narrative of how M0.5 unfolded, not a duplicate of the report.
+
+### Recalibration: entry/exit lines split from the calibration quad
+
+M0.4 had painted itself into a corner: forcing `entry_line`/`exit_line` to
+be the calibration quad's own `P1->P2`/`P4->P3` edges meant the
+geometrically-correct far edge sat in the detector's blind spot, but
+moving it inward (M0.4's fix) meant it was no longer really an edge of the
+quad — an unresolvable dilemma as long as the two were coupled.
+
+Fixed by decoupling them. `scripts/select_calibration_points.py` rebuilt
+from a 4-click single-stage tool into an 8-click, 3-stage one: quad (P1-P4,
+homography only, made as large as possible), then entry line (E1/E2,
+independently clicked), then exit line (X1/X2, independently clicked).
+`vision/calibration/homography.py` needed **no changes** —
+`compute_zone_distance(entry_line, exit_line, homography)` already took
+both lines as independent parameters; grepping all of `vision/` and
+`scripts/` confirmed nothing anywhere assumed they had to equal quad edges.
+Verified numerically with a synthetic entry/exit pair touching neither quad
+edge: reprojection error stays 0, `zone_distance_m` computes correctly.
+
+New DTNTF calibration: `image_points=[[415,288],[575,239],[1263,431],[684,755]]`,
+`entry_line=[[453,357],[690,271]]`, `exit_line=[[1259,428],[683,752]]`.
+Reprojection error 0.000000px on all 4 points — worth stating plainly that
+this check is guaranteed near-zero for *any* positive `world_width_m`/
+`world_height_m`, since 4 points fit an exact-correspondence homography. It
+validates the quad isn't degenerate; it says nothing about whether the
+entered real-world dimensions are physically correct.
+
+### Stopwatch ground truth and the back-solved calibration (Scenario B)
+
+New clip, `Video_DTNTF_Kecepatan_std.mp4` — one motorcycle, re-encoded from
+its original 1466x830 to 1464x828 to match the calibration resolution.
+Stopwatch ground truth: 25m / 5.24s = 17.18 km/h.
+
+First pipeline run (new calibration points, `world_height_m=25.0`
+untouched): **33.79 km/h — 2.4x too fast.** Investigated with a new
+diagnostic, `scripts/debug_track_crossing.py` (calls the real, unmodified
+`crosses_line()`/`crosses_line_carrying_forward()`/`SpeedEstimator` on the
+track's actual trajectory, prints every frame's ground-contact point and
+crossing decision, dumps annotated JPEGs) — crossing detection confirmed
+correct, no bug found; the "40 vs 17 km/h" gap was diagnosed as GIGO
+(`world_height_m=25.0` no longer describing this quad's real length),
+not a code defect.
+
+Back-solved `world_height_m` from the single stopwatch pass:
+`correction = 17.18 / 33.7909 = 0.508421`, `world_height_m = 25.0 * 0.508421
+= 12.7105`, `zone_distance_m = 6.8402`. **This is circular for that one
+pass by construction** — solving for the unknown distance using the known
+speed and the pipeline's own elapsed time guarantees the corrected pipeline
+reads ~17.18 km/h afterward; it is not independent confirmation the
+calibration is now correct. Documented directly in
+`configs/cameras/dtntf.json` (`calibration_status`, `calibration_method`,
+`calibration_notes` fields) and in `docs/accuracy_report.md`. Re-running
+`Video_DTNTF_2.mp4`'s 5 other vehicles under the corrected calibration moved
+every single speed by the same ~0.506–0.510x factor — confirms this is one
+shared rescale, not 5 independent validations.
+
+### Manual frame-counting ground truth (Scenario C) and `evaluate_accuracy.py`
+
+Built `scripts/manual_ground_truth.py`: shows the raw video only (no
+detection overlay, so a human's judgement isn't biased by what the
+pipeline thinks), draws the config's actual entry/exit lines, frame-by-frame
+navigation (`d`/`a`/`w`/`s`/`j`), `1`/`2` to mark entry/exit,
+`c` to toggle class, `n`/`q` to finalize. Used to independently re-mark, by
+eye, all 5 vehicles that completed the pipeline's zone in
+`Video_DTNTF_2.mp4` → `outputs/ground_truth/Video_DTNTF_2_manual_ground_truth.csv`.
+
+Built `scripts/evaluate_accuracy.py` (PRD §17): matches ground-truth
+vehicles to pipeline tracks by **entry/exit frame-range overlap**
+(intersection/union ≥ 0.5), not `track_id` — the two use unrelated
+numbering schemes (a human's count order vs. ByteTrack's own IDs). All 5/5
+matched (lowest overlap 0.718).
+
+**Results (n=5): MAE 0.9975 km/h, MAPE 9.45%, RMSE 1.8278 km/h, bias
++0.7419 km/h.** Per class: car (n=2) MAE 0.48, MAPE 4.01%, bias −0.16;
+motorcycle (n=3) MAE 1.34, **MAPE 13.07%**, bias +1.34. The motorcycle class
+alone exceeds the 12% MAPE gate even though the blended overall figure
+(9.45%) doesn't — exactly the failure mode PRD §17.3/§21 warns about
+("a single blended accuracy number is close to meaningless for this
+product," motorcycles named a first-class accuracy target).
+
+Note what Scenario C actually tests: since both the ground truth and the
+pipeline use the *same* (unvalidated) `zone_distance_m`, this measures
+**pipeline internal consistency** (does the algorithm's crossing frame agree
+with a human's?) — not absolute real-world accuracy. A wrong distance
+calibration would not show up here at all.
+
+**Track 63 investigated (largest error, +4.02 km/h):** manual entry/exit
+340/411 vs. pipeline 356/407 — entry 16 frames late, exit 4 frames early.
+`crosses_line()`/`crosses_line_carrying_forward()` fired exactly once per
+line (no double-count, no missed crossing — not a logic bug). Visual review
+(`outputs/debug/dtntf2_track63_frames/frame_0340.jpg` through
+`frame_0411.jpg`) shows a plausible cause: a human's holistic "vehicle
+reached the line" judgement vs. the algorithm's strict test of one
+box-derived ground-contact point (FR-11) against the same pixel line can
+disagree by double-digit frames when the target is small and two
+motorcycles are traveling close together (visible in these frames),
+plausibly adding box jitter. Not confirmed against a second occurrence.
+
+### Known limitations carried into M1
+
+- **Calibration is tentative, not physically validated** — see
+  "Calibration debt" below and `docs/accuracy_report.md`.
+- n=5 (Scenario C) and n=1 (Scenario B) — far below PRD §17.1's minimum of
+  25 GPS-logged passes across a speed range and both directions.
+- Zone is now 6.8402m, shorter than M0.4's already-short 12.9784m —
+  re-derived worst-case timing-quantisation error is **~9.5% at 20 km/h**,
+  larger than the 12% MAPE gate on its own before any other error source.
+- Motorcycle-class MAPE (13.07%) exceeds the 12% gate on its own, masked by
+  the passing blended/overall figure.
+- Track 63's 16-frame entry-crossing disagreement has a plausible but
+  unconfirmed cause (see above) — not checked for recurrence on other
+  tracks/videos.
+- Carried forward, still unresolved (see CLAUDE.md "Known issues" and M0.3/
+  M0.4 sections below): fragmentation-type ID switches, brute-force
+  ghost-track filtering, classification instability, no observed `keluar`
+  traffic.
+
+### Calibration debt
+
+**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
+was back-solved from one stopwatch ground-truth pass (Scenario B above),
+not physically measured. Every speed number produced by this calibration —
+including the M0.5 metrics that technically pass the PRD §20 hard gate —
+inherits that uncertainty.
+
+Before deployment or any accuracy claim to a customer:
+
+1. Physically measure, with a tape or wheel, the real-world distance
+   between the calibration quad's P1-P2 edge and P4-P3 edge (or whatever
+   physical markers correspond to them) at the camera site.
+2. Replace the back-solved `world_height_m` with that measured value.
+3. Collect at least 10 ground-truth passes with a GPS logger, across a
+   speed range, in both directions (PRD §17.1's actual protocol, not the
+   stopwatch fallback used here).
+4. Re-run `evaluate_accuracy.py` against that independent ground truth
+   before quoting any MAE/MAPE/bias figure externally.
+
 ## M0.4 — calibration and line-crossing speed estimation (2026-09-08)
 
 ### FR-06 (homography) and FR-08 (measurement zone): three calibration iterations
