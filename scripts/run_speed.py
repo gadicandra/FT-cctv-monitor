@@ -66,7 +66,7 @@ def load_calibration(config: dict) -> tuple[float, list[tuple[int, int]], tuple,
     return zone_distance_m, image_points, entry_line, exit_line
 
 
-def find_ghost_track_ids(video_path: Path, model_path: Path, imgsz: int) -> set[int]:
+def find_ghost_track_ids(video_path: Path, model_path: Path, imgsz: int) -> tuple[set[int], float]:
     """Pre-pass: track the whole video once, and flag any track_id whose
     first-to-last ground-contact displacement is under
     MIN_TRACK_DISPLACEMENT_PX as a parked vehicle / flicker artefact.
@@ -76,10 +76,16 @@ def find_ghost_track_ids(video_path: Path, model_path: Path, imgsz: int) -> set[
     frame-by-frame in the same pass without either delaying every real
     crossing or re-deciding retroactively (see the DTNTF diagnosis:
     outputs/debug/crossing_debug.jpg).
+
+    Also returns this video file's own FPS (FR-13: the file's declared FPS,
+    not a value stored in the camera config -- different recordings from the
+    same camera have been confirmed to carry different FPS, e.g. DTNTF=29.83,
+    DTNTF_2=29.58, DTNTF_3=30.0).
     """
     tracker = VehicleTracker(model_path, imgsz)
     points_by_track: dict[int, list[tuple[int, int]]] = {}
     with VideoFileCapture(video_path) as capture:
+        video_fps = capture.fps
         for frame in capture.frames():
             for vehicle in tracker.track(frame):
                 points_by_track.setdefault(vehicle.track_id, []).append(vehicle.ground_contact_point)
@@ -88,7 +94,7 @@ def find_ghost_track_ids(video_path: Path, model_path: Path, imgsz: int) -> set[
         track_id for track_id, points in points_by_track.items()
         if track_displacement(points) < MIN_TRACK_DISPLACEMENT_PX
     }
-    return ghost_ids
+    return ghost_ids, video_fps
 
 
 def process_video(
@@ -256,13 +262,11 @@ def main() -> None:
         print(f"Error: {exc}")
         sys.exit(1)
 
-    video_fps = float(config["video_fps"])  # FR-13: config's declared fps, not a hardcoded 30
     direction_labels = {"direction_a": config["direction_a_label"], "direction_b": config["direction_b_label"]}
     csv_path = args.csv_output or DEFAULT_OUTPUT_CSV_DIR / f"{config['camera_name'].lower()}_speeds.csv"
 
     print(f"Camera: {config['camera_name']}")
     print(f"Zone distance (FR-08): {zone_distance_m:.4f}m")
-    print(f"video_fps used for timing (FR-13, from config, not hardcoded): {video_fps}")
     print()
 
     all_records = []
@@ -274,7 +278,10 @@ def main() -> None:
         for video_rel_path in config["source_videos"]:
             video_path = REPO_ROOT / video_rel_path
 
-            ghost_track_ids = find_ghost_track_ids(video_path, args.model, args.imgsz)
+            ghost_track_ids, video_fps = find_ghost_track_ids(video_path, args.model, args.imgsz)
+            print(
+                f"{video_path.name}: FPS read from file (FR-13, not from config): {video_fps}"
+            )
             print(
                 f"{video_path.name}: {len(ghost_track_ids)} track(s) excluded as parked/flicker "
                 f"(< {MIN_TRACK_DISPLACEMENT_PX}px total displacement): {sorted(ghost_track_ids)}"
