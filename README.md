@@ -53,4 +53,4 @@ pip install -e .
 This installs the versions pinned in `pyproject.toml`. Since torch is
 already installed from step 1, pip will leave it alone rather than
 resolving its own default build.
-# smart-cctv-monitor
+

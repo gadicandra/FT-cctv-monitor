@@ -1,13 +1,22 @@
 """Interactive tool to pick calibration points on a video frame.
 
-Displays one frame and lets the admin click 4 ground-plane quadrilateral
-points (FR-06): P1 far-left, P2 far-right, P3 near-right, P4 near-left. The
-entry and exit lines (FR-08) are derived automatically from those same 4
-points -- entry = P1->P2 (the far edge), exit = P4->P3 (the near edge) --
-because the quadrilateral itself IS the road area between the two
-measurement lines; there is no separate line to click. This also guarantees
-the lines are always transverse to the road (an edge of the calibrated
-quad), which a freehand click could get wrong.
+Displays one frame and lets the admin click, in 3 stages:
+
+1. 4 ground-plane quadrilateral points (FR-06): P1 far-left, P2 far-right,
+   P3 near-right, P4 near-left. This defines the homography -- make it as
+   large as the visible road surface allows, for a numerically stable
+   transform. It does NOT have to match where the entry/exit lines go.
+2. 2 points for the entry line (FR-08): E1 left end, E2 right end.
+3. 2 points for the exit line (FR-08): X1 left end, X2 right end.
+
+Entry and exit used to be derived automatically as the quad's own far/near
+edges (P1->P2, P4->P3). That created an unresolvable dilemma on DTNTF: the
+geometrically-correct far edge sits in the detector's blind spot, but moving
+it into the detection zone meant it was no longer a real edge of the quad
+(see docs/progress.md, M0.5). Splitting entry/exit into their own clicks
+means the quad can be as large as possible (best homography) while the
+entry/exit lines sit wherever detection is actually reliable, independent of
+the quad's own corners.
 
 This script only collects and displays pixel coordinates -- it does not
 compute a homography or validate geometry; that is FR-06's acceptance
@@ -37,14 +46,18 @@ DEFAULT_MAX_DISPLAY_HEIGHT = 900
 # Non-negotiable per calibration guidance: an earlier DTNTF calibration
 # attempt placed P2 at y=8, 8px from the top edge, and had to be redone.
 # Rejecting the click at the source is more reliable than relying on a
-# manual screenshot review to catch this after the fact.
+# manual screenshot review to catch this after the fact. Applies to all 8
+# points, not just the quad -- an entry/exit endpoint too close to the edge
+# is just as unreliable.
 MIN_EDGE_MARGIN_PX = 60
 
-QUAD_COLOR = (0, 255, 255)   # yellow (BGR) -- the two side edges (curb / wall)
-ENTRY_COLOR = (255, 0, 0)    # blue -- P1->P2, the far edge
-EXIT_COLOR = (0, 0, 255)     # red -- P4->P3, the near edge
+QUAD_COLOR = (0, 255, 255)      # yellow (BGR)
+QUAD_FILL_ALPHA = 0.15
+ENTRY_COLOR = (255, 0, 0)       # blue
+EXIT_COLOR = (0, 0, 255)        # red
 POINT_RADIUS = 6
 LINE_THICKNESS = 2
+ENTRY_EXIT_LINE_THICKNESS = 4
 
 POINT_LABEL_FONT = cv2.FONT_HERSHEY_SIMPLEX
 POINT_LABEL_SCALE = 0.6
@@ -60,20 +73,28 @@ BANNER_PADDING = 8
 
 WINDOW_NAME = "select_calibration_points"
 
-# Order matters (see CLAUDE.md working-instruction on point order): clockwise
-# starting from far-left, so every calibration this tool produces is
-# consistent regardless of who runs it. Entry/exit lines are edges of this
-# same quadrilateral (P1->P2, P4->P3), not separate clicks -- see module
-# docstring.
+# Order matters (P1 far-left, P2 far-right, P3 near-right, P4 near-left):
+# vision/calibration/homography.py::compute_homography maps these 4 points,
+# in this order, onto a [0,0]-[W,0]-[W,H]-[0,H] world rectangle.
 QUAD_INSTRUCTIONS = [
-    "Click P1: LEFT edge of road at the FAR position (where entry line meets the left curb)",
-    "Click P2: RIGHT edge of road at the FAR position (where entry line meets the right wall)",
-    "Click P3: RIGHT edge of road at the NEAR position (where exit line meets the right wall)",
-    "Click P4: LEFT edge of road at the NEAR position (where exit line meets the left curb)",
+    "Stage 1/3 - Quadrilateral (as LARGE as possible, for a stable homography): "
+    "Click P1 - LEFT edge of road, FAR position",
+    "Stage 1/3 - Quadrilateral: Click P2 - RIGHT edge of road, FAR position",
+    "Stage 1/3 - Quadrilateral: Click P3 - RIGHT edge of road, NEAR position",
+    "Stage 1/3 - Quadrilateral: Click P4 - LEFT edge of road, NEAR position",
+]
+ENTRY_INSTRUCTIONS = [
+    "Stage 2/3 - Entry line (diagonal, follows the road's perspective, NOT horizontal; "
+    "must sit where vehicles are already reliably detected): Click E1 - LEFT end, on the road surface",
+    "Stage 2/3 - Entry line: Click E2 - RIGHT end, on the road surface",
+]
+EXIT_INSTRUCTIONS = [
+    "Stage 3/3 - Exit line (diagonal, near the camera): Click X1 - LEFT end, on the road surface",
+    "Stage 3/3 - Exit line: Click X2 - RIGHT end, on the road surface",
 ]
 DONE_INSTRUCTION = (
-    "All 4 points placed. Entry (P1->P2, blue) and exit (P4->P3, red) lines "
-    "derived automatically. Config printed below and frame saved. Press 'r' to redo, 'q' to quit."
+    "All 8 points placed (quad + entry + exit). Config printed below and frame saved. "
+    "Press 'r' to redo, 'q' to quit."
 )
 
 
@@ -97,7 +118,8 @@ def load_frame(video_path: Path, frame_index: int) -> np.ndarray:
 
 
 class CalibrationSession:
-    """Holds the points collected so far and renders them onto a frame.
+    """Holds the points collected so far, across all 3 stages, and renders
+    them onto a frame.
 
     Pure state + drawing -- no mouse/window handling, so it can be exercised
     directly (e.g. from a test) without a real display.
@@ -106,10 +128,21 @@ class CalibrationSession:
     def __init__(self, base_frame: np.ndarray) -> None:
         self.base_frame = base_frame
         self.quad_points: list[tuple[int, int]] = []
+        self.entry_points: list[tuple[int, int]] = []
+        self.exit_points: list[tuple[int, int]] = []
         self.last_rejection: str | None = None
 
-    def is_complete(self) -> bool:
+    def quad_complete(self) -> bool:
         return len(self.quad_points) == 4
+
+    def entry_complete(self) -> bool:
+        return len(self.entry_points) == 2
+
+    def exit_complete(self) -> bool:
+        return len(self.exit_points) == 2
+
+    def is_complete(self) -> bool:
+        return self.quad_complete() and self.entry_complete() and self.exit_complete()
 
     def _margin_violation(self, x: int, y: int) -> str | None:
         """None if (x, y) is at least MIN_EDGE_MARGIN_PX from every frame
@@ -129,36 +162,46 @@ class CalibrationSession:
         return "REJECTED (too close to " + ", ".join(violations) + ") -- click again"
 
     def add_point(self, x: int, y: int) -> None:
-        """Append a click to the quadrilateral, unless it violates the
-        MIN_EDGE_MARGIN_PX edge margin, in which case it's rejected (see
-        last_rejection) and the same point must be clicked again. No-op once
-        4 points are placed."""
-        if len(self.quad_points) >= 4:
+        """Route a click to whichever stage is currently active (quad, then
+        entry, then exit), unless it violates MIN_EDGE_MARGIN_PX, in which
+        case it's rejected (see last_rejection) and must be clicked again.
+        No-op once all 8 points are placed."""
+        if self.is_complete():
             return
         violation = self._margin_violation(x, y)
         if violation:
             self.last_rejection = violation
             return
         self.last_rejection = None
-        self.quad_points.append((x, y))
+
+        if not self.quad_complete():
+            self.quad_points.append((x, y))
+        elif not self.entry_complete():
+            self.entry_points.append((x, y))
+        else:
+            self.exit_points.append((x, y))
 
     def reset(self) -> None:
         self.quad_points.clear()
+        self.entry_points.clear()
+        self.exit_points.clear()
         self.last_rejection = None
 
     @property
     def entry_line(self) -> list[tuple[int, int]]:
-        """Far edge of the quad, P1->P2. Empty until all 4 points are placed."""
-        return [self.quad_points[0], self.quad_points[1]] if self.is_complete() else []
+        return list(self.entry_points) if self.entry_complete() else []
 
     @property
     def exit_line(self) -> list[tuple[int, int]]:
-        """Near edge of the quad, P4->P3. Empty until all 4 points are placed."""
-        return [self.quad_points[3], self.quad_points[2]] if self.is_complete() else []
+        return list(self.exit_points) if self.exit_complete() else []
 
     def current_instruction(self) -> str:
-        if len(self.quad_points) < 4:
+        if not self.quad_complete():
             return QUAD_INSTRUCTIONS[len(self.quad_points)]
+        if not self.entry_complete():
+            return ENTRY_INSTRUCTIONS[len(self.entry_points)]
+        if not self.exit_complete():
+            return EXIT_INSTRUCTIONS[len(self.exit_points)]
         return DONE_INSTRUCTION
 
     def to_config(self) -> dict:
@@ -173,9 +216,12 @@ class CalibrationSession:
         if self.quad_points:
             points_str = ", ".join(f"P{i + 1}={p}" for i, p in enumerate(self.quad_points))
             lines.append(f"Quad: {points_str}")
-        if self.is_complete():
-            lines.append(f"Entry line (P1->P2): {self.entry_line[0]}, {self.entry_line[1]}")
-            lines.append(f"Exit line (P4->P3): {self.exit_line[0]}, {self.exit_line[1]}")
+        if self.entry_points:
+            points_str = ", ".join(f"E{i + 1}={p}" for i, p in enumerate(self.entry_points))
+            lines.append(f"Entry: {points_str}")
+        if self.exit_points:
+            points_str = ", ".join(f"X{i + 1}={p}" for i, p in enumerate(self.exit_points))
+            lines.append(f"Exit: {points_str}")
         return lines
 
     def render(self) -> np.ndarray:
@@ -183,25 +229,40 @@ class CalibrationSession:
         frame, at the frame's ORIGINAL resolution. Caller resizes for display."""
         canvas = self.base_frame.copy()
 
+        if self.quad_complete():
+            quad = np.array(self.quad_points, dtype=np.int32)
+            overlay = canvas.copy()
+            cv2.fillPoly(overlay, [quad], QUAD_COLOR)
+            cv2.addWeighted(overlay, QUAD_FILL_ALPHA, canvas, 1 - QUAD_FILL_ALPHA, 0, dst=canvas)
+            p1, p2, p3, p4 = self.quad_points
+            for a, b in [(p1, p2), (p2, p3), (p3, p4), (p4, p1)]:
+                cv2.line(canvas, a, b, QUAD_COLOR, LINE_THICKNESS, cv2.LINE_AA)
+
         for i, (x, y) in enumerate(self.quad_points):
             cv2.circle(canvas, (x, y), POINT_RADIUS, QUAD_COLOR, cv2.FILLED)
             cv2.putText(canvas, f"P{i + 1}", (x + POINT_RADIUS + 4, y - POINT_RADIUS - 4),
                         POINT_LABEL_FONT, POINT_LABEL_SCALE, QUAD_COLOR, POINT_LABEL_THICKNESS, cv2.LINE_AA)
 
-        if self.is_complete():
-            # Side edges (curb / wall) in yellow; entry/exit edges recoloured
-            # to match ENTRY_COLOR/EXIT_COLOR so the two measurement lines
-            # are visually distinct from the rest of the quad outline.
-            p1, p2, p3, p4 = self.quad_points
-            cv2.line(canvas, p2, p3, QUAD_COLOR, LINE_THICKNESS, cv2.LINE_AA)   # right wall
-            cv2.line(canvas, p4, p1, QUAD_COLOR, LINE_THICKNESS, cv2.LINE_AA)  # left curb
-            cv2.line(canvas, p1, p2, ENTRY_COLOR, LINE_THICKNESS, cv2.LINE_AA)  # entry
-            cv2.line(canvas, p4, p3, EXIT_COLOR, LINE_THICKNESS, cv2.LINE_AA)   # exit
-        else:
-            for i in range(1, len(self.quad_points)):
-                cv2.line(canvas, self.quad_points[i - 1], self.quad_points[i], QUAD_COLOR, LINE_THICKNESS, cv2.LINE_AA)
+        for i, (x, y) in enumerate(self.entry_points):
+            cv2.circle(canvas, (x, y), POINT_RADIUS, ENTRY_COLOR, cv2.FILLED)
+            cv2.putText(canvas, f"E{i + 1}", (x + POINT_RADIUS + 4, y - POINT_RADIUS - 4),
+                        POINT_LABEL_FONT, POINT_LABEL_SCALE, ENTRY_COLOR, POINT_LABEL_THICKNESS, cv2.LINE_AA)
+        if self.entry_complete():
+            e1, e2 = self.entry_points
+            cv2.line(canvas, e1, e2, ENTRY_COLOR, ENTRY_EXIT_LINE_THICKNESS, cv2.LINE_AA)
+            cv2.putText(canvas, "ENTRY", e1, POINT_LABEL_FONT, POINT_LABEL_SCALE, ENTRY_COLOR, POINT_LABEL_THICKNESS, cv2.LINE_AA)
 
-        instruction_lines = [self.current_instruction(), f"Points placed: {len(self.quad_points)}/4   |   'r' reset   |   'q' quit"]
+        for i, (x, y) in enumerate(self.exit_points):
+            cv2.circle(canvas, (x, y), POINT_RADIUS, EXIT_COLOR, cv2.FILLED)
+            cv2.putText(canvas, f"X{i + 1}", (x + POINT_RADIUS + 4, y - POINT_RADIUS - 4),
+                        POINT_LABEL_FONT, POINT_LABEL_SCALE, EXIT_COLOR, POINT_LABEL_THICKNESS, cv2.LINE_AA)
+        if self.exit_complete():
+            x1, x2 = self.exit_points
+            cv2.line(canvas, x1, x2, EXIT_COLOR, ENTRY_EXIT_LINE_THICKNESS, cv2.LINE_AA)
+            cv2.putText(canvas, "EXIT", x1, POINT_LABEL_FONT, POINT_LABEL_SCALE, EXIT_COLOR, POINT_LABEL_THICKNESS, cv2.LINE_AA)
+
+        total_placed = len(self.quad_points) + len(self.entry_points) + len(self.exit_points)
+        instruction_lines = [self.current_instruction(), f"Points placed: {total_placed}/8   |   'r' reset   |   'q' quit"]
         if self.last_rejection:
             instruction_lines.append(self.last_rejection)
         _draw_text_block(canvas, instruction_lines, top_y=0)
@@ -317,7 +378,7 @@ class CalibrationTool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("video", type=Path, help="Path to the video file")
     parser.add_argument("--frame-index", type=int, default=0, help="Frame index to use as the calibration canvas (default: 0, the first frame)")
     parser.add_argument(
@@ -337,8 +398,14 @@ def main() -> None:
         sys.exit(1)
 
     print(f"Loaded frame {args.frame_index} from {args.video.name} ({frame.shape[1]}x{frame.shape[0]})")
-    print("Click 4 road-quadrilateral points (P1 far-left, P2 far-right, P3 near-right, P4 near-left).")
-    print("Entry line (P1->P2) and exit line (P4->P3) are derived automatically.")
+    print()
+    print("3 stages, 8 clicks total:")
+    print("  1. Quadrilateral (P1 far-left, P2 far-right, P3 near-right, P4 near-left).")
+    print("     Defines the homography only -- make it as LARGE as the visible road allows.")
+    print("  2. Entry line (E1 left end, E2 right end). Diagonal, follows the road's")
+    print("     perspective -- NOT horizontal. Must sit where vehicles are already reliably detected.")
+    print("  3. Exit line (X1 left end, X2 right end). Diagonal, near the camera.")
+    print("Entry/exit do NOT have to match the quad's own edges.")
     print(f"A click within {MIN_EDGE_MARGIN_PX}px of any frame edge is rejected -- click again.")
     print("Press 'r' to reset, 'q' to quit.")
 

@@ -1,5 +1,316 @@
 # Progress log
 
+## M1.1 — worker + API (2026-09-11)
+
+Controllable pipeline milestone (PRD §20 hard gate: "Start/stop from
+`/docs`. `test_boundaries.py` passes. 20 start/stop cycles leak no threads
+or file descriptors."). No accuracy work this milestone — the calibration
+debt from M0.5 (see below) is untouched and still applies to every speed
+number the web pipeline produces.
+
+### What was built
+
+- `backend/app/main.py` — FastAPI app factory. Owns the single
+  `WorkerManager` instance on `app.state`, wires up CORS (wide open,
+  M1-development-only — see the code comment), and mounts three routers.
+- `backend/app/services/worker_manager.py` — the only class
+  `backend/app/api/` may import to reach the CV pipeline (FR-22/FR-23). One
+  `CVWorker` at a time; `start_camera()` rejects with `CameraAlreadyRunningError`
+  (→ HTTP 409) only while a worker is genuinely still running — a worker
+  that finished or errored on its own is replaced, not treated as blocking.
+  Also reshapes `vision.speed.line_crossing.SpeedRecord` into the API's
+  JSON shape (joins in `direction_a/b_label`, computes `is_overspeed`) so
+  `backend/app/api/records.py` never has to know that dataclass exists.
+- `backend/app/services/worker.py` — `CVWorker`, the only module under
+  `backend/` allowed to import `vision/`. Runs the same
+  detect → track → speed-estimate → annotate pipeline as
+  `scripts/run_speed.py`, as a start/stop-able daemon thread instead of a
+  run-to-completion script. Publishes the latest annotated frame as
+  already-JPEG-encoded bytes (`FrameBuffer`), current status, and completed
+  `SpeedRecord`s, all behind one lock.
+- `backend/app/services/frame_buffer.py` — thread-safe latest-frame-wins
+  store (FR-18's delivery policy): holds at most one frame, every write
+  replaces the previous one, a slow reader gets the newest frame instead of
+  a growing backlog.
+- `backend/app/api/cameras.py` — `POST /api/cameras/start` (body:
+  `{"config_path": "configs/cameras/dtntf.json"}`), `POST
+  /api/cameras/stop`, `GET /api/cameras/status`.
+- `backend/app/api/streams.py` — `GET /api/cameras/stream`, MJPEG
+  (`multipart/x-mixed-replace`) over a 40ms poll loop, ends the stream
+  (not an error) on either a disconnected client or a stopped camera.
+- `backend/app/api/records.py` — `GET /api/speed-records`, in-memory only
+  (Section 12 persistence is M1.2, not built yet).
+- `tests/test_boundaries.py` — FR-23 enforcement: walks the AST of every
+  file under `backend/app/api/` and `vision/` and fails if either imports
+  something on the wrong side of the boundary.
+- `tests/integration/test_lifecycle.py` — FR-22 hard gate: 20 real
+  start/stop cycles against the real DTNTF config/model/video, asserting
+  flat thread and fd counts.
+
+Known, accepted simplification vs. the offline pipeline
+(`scripts/run_speed.py`): ghost-track filtering
+(`find_ghost_track_ids`) pre-scans an entire video before speed estimation
+starts, which requires seeing a track's whole lifetime in advance — a
+live/streaming worker can't do that. Not reproduced here; stays an
+offline/batch technique. Documented in `backend/app/services/worker.py`'s
+module docstring.
+
+### FR-22 / FR-23 verification
+
+Both hard-gate tests run against the real DTNTF model/video, not mocks:
+
+```
+$ .venv/bin/python3 -m unittest tests.test_boundaries -v
+test_api_does_not_import_vision_stack ... ok
+test_vision_does_not_import_web_stack ... ok
+OK (2 tests)
+
+$ .venv/bin/python3 -m unittest tests.integration.test_lifecycle -v
+test_20_start_stop_cycles_leak_no_threads_or_fds ... ok
+test_double_stop_is_idempotent ... ok
+test_rapid_start_then_immediate_stop ... ok
+OK (3 tests, 42.4s)
+```
+
+Full suite (`python -m unittest discover tests`): 31/31 pass, 47.6s.
+
+Manually verified the end-to-end flow through `/docs` (Swagger UI) plus a
+live browser tab on the stream, per PRD §20's "start/stop from `/docs`"
+wording:
+
+1. `GET /docs` — all five endpoints listed and expandable.
+2. `POST /api/cameras/start` with
+   `{"config_path": "configs/cameras/dtntf.json"}` via "Try it out" →
+   `200 {"status": "started", "camera_name": "DTNTF"}`.
+3. `GET /api/cameras/stream` in a second tab → live annotated MJPEG:
+   bounding boxes, track IDs, class + confidence labels, entry/exit lines,
+   dual FPS overlay. Confirmed it's actually live (not one static frame) by
+   screenshotting twice a few seconds apart and seeing different track IDs
+   and vehicle positions.
+4. `GET /api/speed-records` → records accumulate as vehicles complete the
+   zone (3 records appeared over one short run — track 42 motorcycle
+   12.56 km/h, track 63 motorcycle 14.28 km/h, track 102 car 11.04 km/h,
+   all `quality_flag: "plausible"`), correctly joined with
+   `direction`/`is_overspeed`/`applied_speed_limit_kmh`.
+5. `POST /api/cameras/stop` → `200 {"status": "stopped"}`. The stream tab's
+   multipart response ended (browser shows it as a static final frame, not
+   a hung connection). `GET /api/cameras/status` → `{"status":
+   "no_camera"}` (an explicit `stop_camera()` call clears the worker
+   reference entirely, not just marks it `stopped` — see
+   `worker_manager.py`'s class docstring).
+
+### Resource leak test results (FR-22)
+
+Ran an instrumented variant of the 20-cycle test standalone to get actual
+numbers (the real test only asserts equality, it doesn't print counts):
+
+```
+baseline: threads=3 fds=7
+cycle  0: 2.45s  threads=4 fds=8   <- transient, worker thread still
+                                       unjoining at the moment of measurement
+cycle  1..19: 2.04-2.10s  threads=3 fds=7   <- flat every cycle after
+after 20 cycles: threads=3 fds=7
+first 5 avg: 2.16s   last 5 avg: 2.07s
+```
+
+Thread and fd counts return to baseline after every cycle from cycle 1
+onward — no accumulation. Per-cycle time is flat (~2.05-2.10s, dominated by
+the test's fixed 2s wait, not by YOLO model reload, which turned out to
+cost only ~50-100ms despite `start_camera()` constructing a fresh `CVWorker`
+— and therefore reloading the model from disk — every cycle) — no upward
+trend that would indicate a leak.
+
+### Processing FPS through the web pipeline (vs. M0.4 offline)
+
+M0.4/M0.5 never recorded a `scripts/run_speed.py`-specific FPS figure
+(only M0.2/M0.3's `run_offline.py` detect+track+annotate+trail+write
+numbers: 24.10 / 24.17 FPS — see the table below in the M0.3 section).
+That's the closest apples-to-apples offline baseline available.
+
+Measured the web pipeline's real wall-clock throughput by polling
+`GET /api/cameras/status` once per second and taking `frames_processed`
+deltas (more reliable than the endpoint's own `fps` field, which is a
+30-frame moving average still filling up during the first ~1.5s after a
+model reload):
+
+- Frames 31 → 285 over t=4.1s → t=16.35s: **~20.7 FPS** steady-state
+  average, detect + track + speed-estimate + annotate + JPEG-encode +
+  publish-to-buffer, per frame, in the worker thread.
+- The endpoint's own moving-average `fps` field settled in the **20-28
+  FPS** range over the same run, consistent with the wall-clock figure
+  once its window fills.
+
+Comparable to the M0.3 offline baseline (24.17 FPS) despite the extra
+speed-estimation and JPEG-encoding work, and despite not writing an output
+video file to disk — the web pipeline swaps "encode to file" for "encode
+to an in-memory JPEG buffer," which turned out to be roughly a wash.
+
+### Issues encountered
+
+- **`POST /api/cameras/start` does not fully satisfy FR-22's literal
+  acceptance text.** FR-22 says `start` should be rejected with HTTP 409
+  if the camera is uncalibrated (in addition to already-running or
+  concurrency-limit-reached). What's actually implemented: `CVWorker.start()`
+  runs the FR-06 reprojection check synchronously before spawning the
+  processing thread, but a `CalibrationError` there is swallowed into
+  `status: "error"` on the worker, not raised — so `cameras.py`'s
+  `start_camera()` has nothing to catch, and the HTTP response is always
+  `200 {"status": "started", ...}` even when calibration will fail. The
+  caller has to poll `GET /api/cameras/status` afterward to discover
+  `status: "error"`. Only the already-running case actually produces a 409
+  today. Not fixed this milestone — flagging it here rather than silently
+  reinterpreting FR-22 or fixing it without sign-off, since M1.1 was scoped
+  as "worker + API," not "close every FR-22 gap." Worth a decision before
+  M1.4 (the operator-facing live view) leans on this endpoint's status
+  code to report calibration failures.
+- No other issues — dependencies, model weights, and all three test videos
+  needed for the lifecycle test were already present in the environment;
+  no flaky runs across the two full test-suite passes and the standalone
+  instrumented run.
+
+## M0.5 — accuracy v1 (2026-09-10)
+
+Full numbers, per-vehicle detail, and all caveats live in
+`docs/accuracy_report.md` (PRD §17.4 format) — this section is the
+narrative of how M0.5 unfolded, not a duplicate of the report.
+
+### Recalibration: entry/exit lines split from the calibration quad
+
+M0.4 had painted itself into a corner: forcing `entry_line`/`exit_line` to
+be the calibration quad's own `P1->P2`/`P4->P3` edges meant the
+geometrically-correct far edge sat in the detector's blind spot, but
+moving it inward (M0.4's fix) meant it was no longer really an edge of the
+quad — an unresolvable dilemma as long as the two were coupled.
+
+Fixed by decoupling them. `scripts/select_calibration_points.py` rebuilt
+from a 4-click single-stage tool into an 8-click, 3-stage one: quad (P1-P4,
+homography only, made as large as possible), then entry line (E1/E2,
+independently clicked), then exit line (X1/X2, independently clicked).
+`vision/calibration/homography.py` needed **no changes** —
+`compute_zone_distance(entry_line, exit_line, homography)` already took
+both lines as independent parameters; grepping all of `vision/` and
+`scripts/` confirmed nothing anywhere assumed they had to equal quad edges.
+Verified numerically with a synthetic entry/exit pair touching neither quad
+edge: reprojection error stays 0, `zone_distance_m` computes correctly.
+
+New DTNTF calibration: `image_points=[[415,288],[575,239],[1263,431],[684,755]]`,
+`entry_line=[[453,357],[690,271]]`, `exit_line=[[1259,428],[683,752]]`.
+Reprojection error 0.000000px on all 4 points — worth stating plainly that
+this check is guaranteed near-zero for *any* positive `world_width_m`/
+`world_height_m`, since 4 points fit an exact-correspondence homography. It
+validates the quad isn't degenerate; it says nothing about whether the
+entered real-world dimensions are physically correct.
+
+### Stopwatch ground truth and the back-solved calibration (Scenario B)
+
+New clip, `Video_DTNTF_Kecepatan_std.mp4` — one motorcycle, re-encoded from
+its original 1466x830 to 1464x828 to match the calibration resolution.
+Stopwatch ground truth: 25m / 5.24s = 17.18 km/h.
+
+First pipeline run (new calibration points, `world_height_m=25.0`
+untouched): **33.79 km/h — 2.4x too fast.** Investigated with a new
+diagnostic, `scripts/debug_track_crossing.py` (calls the real, unmodified
+`crosses_line()`/`crosses_line_carrying_forward()`/`SpeedEstimator` on the
+track's actual trajectory, prints every frame's ground-contact point and
+crossing decision, dumps annotated JPEGs) — crossing detection confirmed
+correct, no bug found; the "40 vs 17 km/h" gap was diagnosed as GIGO
+(`world_height_m=25.0` no longer describing this quad's real length),
+not a code defect.
+
+Back-solved `world_height_m` from the single stopwatch pass:
+`correction = 17.18 / 33.7909 = 0.508421`, `world_height_m = 25.0 * 0.508421
+= 12.7105`, `zone_distance_m = 6.8402`. **This is circular for that one
+pass by construction** — solving for the unknown distance using the known
+speed and the pipeline's own elapsed time guarantees the corrected pipeline
+reads ~17.18 km/h afterward; it is not independent confirmation the
+calibration is now correct. Documented directly in
+`configs/cameras/dtntf.json` (`calibration_status`, `calibration_method`,
+`calibration_notes` fields) and in `docs/accuracy_report.md`. Re-running
+`Video_DTNTF_2.mp4`'s 5 other vehicles under the corrected calibration moved
+every single speed by the same ~0.506–0.510x factor — confirms this is one
+shared rescale, not 5 independent validations.
+
+### Manual frame-counting ground truth (Scenario C) and `evaluate_accuracy.py`
+
+Built `scripts/manual_ground_truth.py`: shows the raw video only (no
+detection overlay, so a human's judgement isn't biased by what the
+pipeline thinks), draws the config's actual entry/exit lines, frame-by-frame
+navigation (`d`/`a`/`w`/`s`/`j`), `1`/`2` to mark entry/exit,
+`c` to toggle class, `n`/`q` to finalize. Used to independently re-mark, by
+eye, all 5 vehicles that completed the pipeline's zone in
+`Video_DTNTF_2.mp4` → `outputs/ground_truth/Video_DTNTF_2_manual_ground_truth.csv`.
+
+Built `scripts/evaluate_accuracy.py` (PRD §17): matches ground-truth
+vehicles to pipeline tracks by **entry/exit frame-range overlap**
+(intersection/union ≥ 0.5), not `track_id` — the two use unrelated
+numbering schemes (a human's count order vs. ByteTrack's own IDs). All 5/5
+matched (lowest overlap 0.718).
+
+**Results (n=5): MAE 0.9975 km/h, MAPE 9.45%, RMSE 1.8278 km/h, bias
++0.7419 km/h.** Per class: car (n=2) MAE 0.48, MAPE 4.01%, bias −0.16;
+motorcycle (n=3) MAE 1.34, **MAPE 13.07%**, bias +1.34. The motorcycle class
+alone exceeds the 12% MAPE gate even though the blended overall figure
+(9.45%) doesn't — exactly the failure mode PRD §17.3/§21 warns about
+("a single blended accuracy number is close to meaningless for this
+product," motorcycles named a first-class accuracy target).
+
+Note what Scenario C actually tests: since both the ground truth and the
+pipeline use the *same* (unvalidated) `zone_distance_m`, this measures
+**pipeline internal consistency** (does the algorithm's crossing frame agree
+with a human's?) — not absolute real-world accuracy. A wrong distance
+calibration would not show up here at all.
+
+**Track 63 investigated (largest error, +4.02 km/h):** manual entry/exit
+340/411 vs. pipeline 356/407 — entry 16 frames late, exit 4 frames early.
+`crosses_line()`/`crosses_line_carrying_forward()` fired exactly once per
+line (no double-count, no missed crossing — not a logic bug). Visual review
+(`outputs/debug/dtntf2_track63_frames/frame_0340.jpg` through
+`frame_0411.jpg`) shows a plausible cause: a human's holistic "vehicle
+reached the line" judgement vs. the algorithm's strict test of one
+box-derived ground-contact point (FR-11) against the same pixel line can
+disagree by double-digit frames when the target is small and two
+motorcycles are traveling close together (visible in these frames),
+plausibly adding box jitter. Not confirmed against a second occurrence.
+
+### Known limitations carried into M1
+
+- **Calibration is tentative, not physically validated** — see
+  "Calibration debt" below and `docs/accuracy_report.md`.
+- n=5 (Scenario C) and n=1 (Scenario B) — far below PRD §17.1's minimum of
+  25 GPS-logged passes across a speed range and both directions.
+- Zone is now 6.8402m, shorter than M0.4's already-short 12.9784m —
+  re-derived worst-case timing-quantisation error is **~9.5% at 20 km/h**,
+  larger than the 12% MAPE gate on its own before any other error source.
+- Motorcycle-class MAPE (13.07%) exceeds the 12% gate on its own, masked by
+  the passing blended/overall figure.
+- Track 63's 16-frame entry-crossing disagreement has a plausible but
+  unconfirmed cause (see above) — not checked for recurrence on other
+  tracks/videos.
+- Carried forward, still unresolved (see CLAUDE.md "Known issues" and M0.3/
+  M0.4 sections below): fragmentation-type ID switches, brute-force
+  ghost-track filtering, classification instability, no observed `keluar`
+  traffic.
+
+### Calibration debt
+
+**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
+was back-solved from one stopwatch ground-truth pass (Scenario B above),
+not physically measured. Every speed number produced by this calibration —
+including the M0.5 metrics that technically pass the PRD §20 hard gate —
+inherits that uncertainty.
+
+Before deployment or any accuracy claim to a customer:
+
+1. Physically measure, with a tape or wheel, the real-world distance
+   between the calibration quad's P1-P2 edge and P4-P3 edge (or whatever
+   physical markers correspond to them) at the camera site.
+2. Replace the back-solved `world_height_m` with that measured value.
+3. Collect at least 10 ground-truth passes with a GPS logger, across a
+   speed range, in both directions (PRD §17.1's actual protocol, not the
+   stopwatch fallback used here).
+4. Re-run `evaluate_accuracy.py` against that independent ground truth
+   before quoting any MAE/MAPE/bias figure externally.
+
 ## M0.4 — calibration and line-crossing speed estimation (2026-09-08)
 
 ### FR-06 (homography) and FR-08 (measurement zone): three calibration iterations

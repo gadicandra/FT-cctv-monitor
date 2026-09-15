@@ -1,0 +1,271 @@
+"""CVWorker: owns one camera's long-lived processing loop (FR-22/FR-23).
+
+This is the only module under backend/ allowed to import from vision/ --
+everything under backend/app/api/ must go through worker_manager.py, which
+in turn talks to CVWorker. CVWorker itself knows nothing about HTTP.
+
+Reuses the same detect -> track -> speed-estimate -> annotate pipeline as
+scripts/run_speed.py, but as a start/stop-able background thread instead of
+a run-to-completion script.
+
+Known simplification vs. the offline pipeline: scripts/run_speed.py's
+find_ghost_track_ids() pre-scans an entire video to exclude parked/flicker
+tracks by total displacement before speed estimation starts. That requires
+seeing a track's whole lifetime in advance, which a live/streaming worker
+fundamentally cannot do -- there is no "later" to look ahead into. Ghost-track
+filtering is intentionally not reproduced here; it stays a batch-evaluation
+technique (see CLAUDE.md's "Known issues" on ghost tracks).
+"""
+import logging
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+import cv2
+
+from backend.app.services.frame_buffer import FrameBuffer
+from vision.calibration.homography import compute_homography, compute_zone_distance
+from vision.config import DEFAULT_INFERENCE_SIZE, REPROJECTION_ERROR_THRESHOLD_PX, TRACKING_TRAIL_LENGTH
+from vision.speed.line_crossing import SpeedEstimator, SpeedRecord
+from vision.tracking.tracker import VehicleTracker
+from vision.video.annotate import annotate_tracking_frame, draw_fps_overlay, draw_speed_label, draw_zone_overlay
+from vision.video.capture import VideoFileCapture, VideoOpenError
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "yolo11n.pt"
+
+# Rolling window for the processing-FPS readout in get_status(), same
+# convention as scripts/run_speed.py's PROCESSING_FPS_WINDOW.
+FPS_WINDOW = 30
+JPEG_QUALITY = 80
+
+logger = logging.getLogger(__name__)
+
+
+class CalibrationError(Exception):
+    """Raised when a camera config's calibration fails the FR-06 reprojection check."""
+
+
+class CVWorker:
+    """Owns one camera's capture handle, tracker state, and processing thread.
+
+    All mutable state read by another thread (get_frame/get_status/
+    get_speed_records/get_zone_distance_m) is guarded by self._lock. The
+    processing loop itself only holds the lock for the brief moment it
+    publishes a new frame/record/status, never while decoding or running
+    inference.
+    """
+
+    def __init__(
+        self,
+        camera_config: dict,
+        model_path: str | Path = DEFAULT_MODEL_PATH,
+        inference_size: int = DEFAULT_INFERENCE_SIZE,
+    ) -> None:
+        self.camera_config = camera_config
+        self.model_path = Path(model_path)
+        self.inference_size = inference_size
+
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._capture: VideoFileCapture | None = None
+
+        self._frame_buffer = FrameBuffer()
+        self._speed_records: list[SpeedRecord] = []
+        self._status = "stopped"
+        self._error_message: str | None = None
+        self._fps = 0.0
+        self._frames_processed = 0
+        self._zone_distance_m: float | None = None
+
+    def start(self) -> None:
+        """Validate calibration, open the video source, and launch the
+        processing thread. Returns immediately -- detection/tracking model
+        loading and frame processing all happen inside the thread, not here.
+
+        A no-op if already running. Failure (bad calibration, missing/
+        corrupt video file) is reported through get_status(), not raised --
+        callers should check get_status() after calling start().
+        """
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+
+            self._stop_event.clear()
+            self._error_message = None
+            self._frame_buffer.clear()
+            self._speed_records = []
+            self._frames_processed = 0
+            self._fps = 0.0
+            self._zone_distance_m = None
+
+            try:
+                geometry = self._load_calibration()
+            except CalibrationError as exc:
+                self._status = "error"
+                self._error_message = str(exc)
+                return
+            self._zone_distance_m = geometry[3]
+
+            video_path = REPO_ROOT / self.camera_config["source_videos"][0]
+            try:
+                self._capture = VideoFileCapture(video_path)
+            except (FileNotFoundError, VideoOpenError) as exc:
+                self._status = "error"
+                self._error_message = str(exc)
+                return
+
+            self._status = "running"
+            self._thread = threading.Thread(
+                target=self._run,
+                args=(geometry,),
+                daemon=True,
+                name=f"cv-worker-{self.camera_config.get('camera_name', 'camera')}",
+            )
+            self._thread.start()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """Signal the processing thread to stop, wait for it, and release the
+        video capture. Idempotent -- safe to call any number of times,
+        including when start() was never called or already failed."""
+        self._stop_event.set()
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout=timeout)
+
+        with self._lock:
+            if self._capture is not None:
+                self._capture.release()
+                self._capture = None
+            if self._status == "running":
+                self._status = "stopped"
+            self._thread = None
+
+    def get_frame(self) -> bytes | None:
+        """Latest annotated frame as JPEG bytes, or None if none is available
+        yet. Latest-frame-wins: this is always the newest frame produced,
+        never a queue."""
+        return self._frame_buffer.read()
+
+    def get_status(self) -> dict:
+        with self._lock:
+            return {
+                "status": self._status,
+                "fps": round(self._fps, 2),
+                "frames_processed": self._frames_processed,
+                "speed_records_count": len(self._speed_records),
+                "error_message": self._error_message,
+            }
+
+    def get_speed_records(self) -> list[SpeedRecord]:
+        with self._lock:
+            return list(self._speed_records)
+
+    def get_zone_distance_m(self) -> float | None:
+        """The zone distance (FR-08) this run's speed records were computed
+        against, or None before calibration has succeeded for a run."""
+        with self._lock:
+            return self._zone_distance_m
+
+    def _load_calibration(self) -> tuple:
+        """Same FR-06 reprojection check as scripts/run_speed.py's
+        load_calibration() -- a worker must not silently process a camera
+        whose calibration doesn't round-trip."""
+        calibration = self.camera_config["calibration"]
+        image_points = [tuple(p) for p in calibration["image_points"]]
+        entry_line = (tuple(calibration["entry_line"][0]), tuple(calibration["entry_line"][1]))
+        exit_line = (tuple(calibration["exit_line"][0]), tuple(calibration["exit_line"][1]))
+
+        homography, reprojection_errors_px = compute_homography(
+            image_points, calibration["world_width_m"], calibration["world_height_m"]
+        )
+        for point, error in zip(image_points, reprojection_errors_px):
+            if error >= REPROJECTION_ERROR_THRESHOLD_PX:
+                raise CalibrationError(
+                    f"Calibration REJECTED (FR-06): point {point} reprojection error "
+                    f"{error:.4f}px >= {REPROJECTION_ERROR_THRESHOLD_PX}px"
+                )
+
+        zone_distance_m = compute_zone_distance(entry_line, exit_line, homography)
+        return image_points, entry_line, exit_line, zone_distance_m
+
+    def _run(self, geometry: tuple) -> None:
+        """Thread entry point. Any exception from the processing loop is
+        caught here -- it must never propagate and kill the thread silently,
+        leaving get_status() stuck reporting "running" forever."""
+        try:
+            self._process_loop(geometry)
+        except Exception as exc:  # noqa: BLE001 -- last line of defence, see docstring
+            logger.exception("CVWorker processing loop failed")
+            with self._lock:
+                self._status = "error"
+                self._error_message = str(exc)
+        finally:
+            with self._lock:
+                if self._capture is not None:
+                    self._capture.release()
+                    self._capture = None
+                if self._status == "running":
+                    self._status = "stopped"
+
+    def _process_loop(self, geometry: tuple) -> None:
+        image_points, entry_line, exit_line, zone_distance_m = geometry
+        capture = self._capture
+        video_fps = capture.fps
+
+        tracker = VehicleTracker(self.model_path, self.inference_size)
+        speed_estimator = SpeedEstimator(entry_line, exit_line, zone_distance_m, video_fps)
+
+        trails: dict[int, deque] = {}
+        completed_by_track_id: dict[int, SpeedRecord] = {}
+        frame_durations: deque[float] = deque(maxlen=FPS_WINDOW)
+        frame_index = 0
+
+        for frame in capture.frames():
+            if self._stop_event.is_set():
+                return
+            frame_start = time.perf_counter()
+
+            tracked_vehicles = tracker.track(frame)
+            for vehicle in tracked_vehicles:
+                trail = trails.setdefault(vehicle.track_id, deque(maxlen=TRACKING_TRAIL_LENGTH))
+                trail.append(vehicle.ground_contact_point)
+
+                record = speed_estimator.update(
+                    vehicle.track_id, vehicle.ground_contact_point, frame_index, vehicle_class=vehicle.class_name
+                )
+                if record is not None:
+                    completed_by_track_id[vehicle.track_id] = record
+                    with self._lock:
+                        self._speed_records.append(record)
+
+            annotated = annotate_tracking_frame(frame, tracked_vehicles, trails)
+            draw_zone_overlay(annotated, image_points, entry_line, exit_line)
+            for vehicle in tracked_vehicles:
+                record = completed_by_track_id.get(vehicle.track_id)
+                if record is not None:
+                    draw_speed_label(
+                        annotated, vehicle.box, f"{record.speed_kmh:.1f} km/h",
+                        implausible=(record.status == "implausible"),
+                    )
+
+            frame_durations.append(time.perf_counter() - frame_start)
+            window_total = sum(frame_durations)
+            processing_fps = len(frame_durations) / window_total if window_total > 0 else 0.0
+            draw_fps_overlay(annotated, video_fps, processing_fps)
+
+            # JPEG bytes, not the numpy array (see module docstring / design
+            # rules): every viewer reads the same already-encoded buffer
+            # instead of each request re-encoding it.
+            ok, jpeg_buffer = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+            if ok:
+                self._frame_buffer.write(jpeg_buffer.tobytes())
+            with self._lock:
+                self._frames_processed = frame_index + 1
+                self._fps = processing_fps
+
+            frame_index += 1
+        # Local video file ran out of frames: a normal end, not an error.
+        # _run()'s finally block sets status to "stopped" for this case.
