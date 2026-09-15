@@ -8,35 +8,50 @@ ask. Do not invent a requirement and do not silently pick an interpretation.
 
 ## Current milestone
 
-**M1.1 — Worker + API (controllable pipeline, FR-22/FR-23).**
+**M1.2 — Persistence (Section 12 data model).**
 
-M0.5 (accuracy v1) is done — see `docs/progress.md` M0.5 section and
-`docs/accuracy_report.md` for the full metrics, methodology, and per-vehicle
-detail. The PRD §20 hard gate **technically passed on paper** (overall
-MAE 0.9975 km/h, MAPE 9.45%, bias +0.74 km/h, n=5) but read
-`## Calibration debt` below before treating that as a real pass — the
-distance calibration behind every one of those numbers was back-solved
-from a single stopwatch sample, not physically measured, and the
-motorcycle class alone (MAPE 13.07%) fails the 12% gate on its own even
-though the blended figure doesn't. M1.1 work may proceed, but no accuracy
-claim to a customer until the calibration debt is resolved.
+M1.1 (worker + API) is done — see `docs/progress.md` M1.1 section. Both
+PRD §20 hard-gate tests pass (`test_boundaries.py`, and 20 start/stop
+cycles with flat thread/fd counts), verified end to end through `/docs`
+and a live MJPEG stream. One gap found during verification, not fixed
+yet: `POST /api/cameras/start` never returns HTTP 409 for an uncalibrated
+camera (only for already-running) — see `docs/progress.md` M1.1 "Issues
+encountered". Everything the API and worker produce is still in-memory
+only; a server restart loses it, which is exactly what M1.2 exists to fix.
 
-In scope right now:
-- `backend/app/main.py`: FastAPI app factory
-- `backend/app/services/worker_manager.py`: owns pipeline start/stop/status
-  (FR-22) — the only place that may call into `vision/`
-- The FR-23 import boundary made real: nothing under `backend/app/api/` may
-  import from `vision/`
-- `tests/test_boundaries.py`: asserts that boundary by inspecting imports
-- Verify 20 start/stop cycles leak no threads or file descriptors
+In scope right now (PRD §12.1 M1 schema, SQLite):
+- SQLAlchemy models for `cameras`, `calibrations`, `processing_sessions`,
+  `speed_records` (skip `users` — auth is M1.5, FR-25). Write no raw SQL —
+  PRD §12.3 calls this out specifically so a future Postgres move is a
+  connection-string change, not a rewrite.
+- Alembic migrations, applied clean from scratch.
+- `calibrations` is **versioned, not mutated** (`version`, `is_active`) —
+  historical speed records must stay traceable to the exact calibration
+  that produced them (PRD §12.1's "what calibration produced this
+  number?" requirement).
+- `speed_records` denormalises `zone_distance_m` and
+  `applied_speed_limit_kmh` onto the row deliberately, so later config
+  changes can't retroactively alter history (FR-15). Don't normalise this
+  away.
+- `worker_manager.py`/`worker.py` start persisting sessions and records
+  instead of (or in addition to, during transition) holding them in
+  memory — this is the FR-22/FR-23 boundary's first real test under a new
+  kind of change; the DB access still must not cross into `vision/`, and
+  `backend/app/api/` still must not import `vision/` (`tests/test_boundaries.py`
+  keeps enforcing this).
+- `track_id` is only unique within a `processing_sessions` row, never
+  globally — do not build anything that treats it as a cross-run vehicle
+  identity (PRD §12.1 note).
 
 **Explicitly out of scope. Do not implement these, even partially, even if it
 seems trivial or helpful:**
-- any database, ORM, or migration (M1.2)
-- calibration API/wizard, live view, records table, auth, overspeed/snapshots
-  (M1.3–M1.5)
+- calibration API/wizard, live view, records table UI, auth, overspeed
+  detection/snapshots (M1.3–M1.5)
 - continuous/homography-based speed estimation over a sliding window (M3)
 - Docker (M2)
+- indexes beyond what M1 needs (PRD §12.3 defers `speed_records` indexes
+  until ~100k rows), `vehicle_detections`/per-frame storage (PRD §12.3,
+  explicitly excluded from M1)
 - model training or fine-tuning — this project uses pretrained COCO weights only
 
 If a task appears to require something from the out-of-scope list, stop and tell
@@ -72,12 +87,21 @@ sample run against the same back-solved distance would still be circular.
 
 ## Known issues
 
-Carried forward from M0.3, M0.4, and M0.5 (`docs/progress.md` has full
-evidence for all three; `docs/accuracy_report.md` has the M0.5 accuracy
-detail). None of these block M1.1, but keep them in mind wherever M1.1's
-worker/API code depends on track ID continuity, class labels, or trusts
-the DTNTF calibration's numbers as final:
+Carried forward from M0.3, M0.4, M0.5, and M1.1 (`docs/progress.md` has
+full evidence for all four; `docs/accuracy_report.md` has the M0.5
+accuracy detail). None of these block M1.2, but keep them in mind wherever
+M1.2's persistence layer depends on track ID continuity, class labels, or
+trusts the DTNTF calibration's numbers as final:
 
+- **`POST /api/cameras/start` doesn't return HTTP 409 for an uncalibrated
+  camera**, only for one that's already running — `CVWorker.start()`
+  swallows a `CalibrationError` into `status: "error"` on the worker
+  instead of raising, so `cameras.py` has nothing to catch (M1.1,
+  `docs/progress.md` M1.1 "Issues encountered"). FR-22's acceptance text
+  literally calls for 409 here. Relevant to M1.2 because persisting a
+  `processing_sessions` row for a run that never actually started
+  processing would misrepresent history — decide how (or whether) to
+  record these before wiring session persistence into `start_camera()`.
 - **The DTNTF calibration is tentative, back-solved, not physically
   measured.** See `## Calibration debt` above — this is the single most
   important carried-forward issue and has its own section for that reason.
