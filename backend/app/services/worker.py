@@ -100,13 +100,11 @@ class CVWorker:
             self._frames_processed = 0
             self._fps = 0.0
             self._zone_distance_m = None
+            self._db_session_id = None
 
-            try:
-                geometry = self._load_calibration()
-            except CalibrationError as exc:
-                self._status = "error"
-                self._error_message = str(exc)
-                return
+            # Calibration error is raised directly so the API can catch it
+            # and return 409 before creating a processing_sessions DB record.
+            geometry = self._load_calibration()
             self._zone_distance_m = geometry[3]
 
             video_path = REPO_ROOT / self.camera_config["source_videos"][0]
@@ -125,6 +123,11 @@ class CVWorker:
                 name=f"cv-worker-{self.camera_config.get('camera_name', 'camera')}",
             )
             self._thread.start()
+
+    def set_db_session_id(self, session_id: int) -> None:
+        """Store the DB session ID for persisting records and updating status."""
+        with self._lock:
+            self._db_session_id = session_id
 
     def stop(self, timeout: float = 5.0) -> None:
         """Signal the processing thread to stop, wait for it, and release the
@@ -209,6 +212,76 @@ class CVWorker:
                     self._capture = None
                 if self._status == "running":
                     self._status = "stopped"
+            self._update_session_on_stop()
+
+    def _update_session_on_stop(self) -> None:
+        with self._lock:
+            db_session_id = self._db_session_id
+            status = self._status
+            error_message = self._error_message
+            frames_processed = self._frames_processed
+            fps = self._fps
+            
+        if db_session_id is None:
+            return
+            
+        from backend.app.db.database import SessionLocal
+        from backend.app.db.models import ProcessingSession
+        import datetime
+        db = SessionLocal()
+        try:
+            session_rec = db.query(ProcessingSession).filter(ProcessingSession.id == db_session_id).first()
+            if session_rec:
+                session_rec.stopped_at = datetime.datetime.utcnow()
+                session_rec.stop_reason = error_message if status == "error" else "stopped"
+                session_rec.frames_processed = frames_processed
+                session_rec.avg_fps = fps
+                db.commit()
+        finally:
+            db.close()
+
+    def _persist_speed_record(self, record: SpeedRecord) -> None:
+        with self._lock:
+            db_session_id = self._db_session_id
+            zone_distance_m = self._zone_distance_m
+
+        if db_session_id is None:
+            return
+            
+        from backend.app.db.database import SessionLocal
+        from backend.app.db.models import SpeedRecord as DBSpeedRecord, ProcessingSession
+        db = SessionLocal()
+        try:
+            session_rec = db.query(ProcessingSession).filter(ProcessingSession.id == db_session_id).first()
+            if not session_rec:
+                return
+            
+            speed_limit_kmh = self.camera_config["speed_limit_kmh"]
+            direction_labels = {
+                "direction_a": self.camera_config["direction_a_label"],
+                "direction_b": self.camera_config["direction_b_label"],
+            }
+            
+            db_record = DBSpeedRecord(
+                camera_id=session_rec.camera_id,
+                session_id=session_rec.id,
+                calibration_id=session_rec.calibration_id,
+                track_id=record.track_id,
+                vehicle_class=record.vehicle_class,
+                speed_kmh=record.speed_kmh,
+                direction=direction_labels[record.direction],
+                elapsed_seconds=record.elapsed_seconds,
+                zone_distance_m=zone_distance_m,
+                applied_speed_limit_kmh=speed_limit_kmh,
+                is_overspeed=record.speed_kmh > speed_limit_kmh,
+                quality_flag=record.status
+            )
+            db.add(db_record)
+            db.commit()
+        except Exception:
+            logger.exception("Failed to persist speed record")
+        finally:
+            db.close()
 
     def _process_loop(self, geometry: tuple) -> None:
         image_points, entry_line, exit_line, zone_distance_m = geometry
@@ -240,6 +313,7 @@ class CVWorker:
                     completed_by_track_id[vehicle.track_id] = record
                     with self._lock:
                         self._speed_records.append(record)
+                    self._persist_speed_record(record)
 
             annotated = annotate_tracking_frame(frame, tracked_vehicles, trails)
             draw_zone_overlay(annotated, image_points, entry_line, exit_line)

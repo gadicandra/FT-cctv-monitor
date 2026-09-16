@@ -31,3 +31,4 @@ outputs/*
 .DS_Store
 .vscode/
 .idea/
+*.db

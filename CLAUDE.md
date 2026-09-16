@@ -8,54 +8,25 @@ ask. Do not invent a requirement and do not silently pick an interpretation.
 
 ## Current milestone
 
-**M1.2 — Persistence (Section 12 data model).**
+**M1.3 — Admin UI & Configuration API.**
 
-M1.1 (worker + API) is done — see `docs/progress.md` M1.1 section. Both
-PRD §20 hard-gate tests pass (`test_boundaries.py`, and 20 start/stop
-cycles with flat thread/fd counts), verified end to end through `/docs`
-and a live MJPEG stream. One gap found during verification, not fixed
-yet: `POST /api/cameras/start` never returns HTTP 409 for an uncalibrated
-camera (only for already-running) — see `docs/progress.md` M1.1 "Issues
-encountered". Everything the API and worker produce is still in-memory
-only; a server restart loses it, which is exactly what M1.2 exists to fix.
+M1.2 (Persistence) is done — SQLite database, SQLAlchemy models, and Alembic migrations are in place. The CV worker now persists speed records and processing sessions, and the API fetches from the DB.
 
-In scope right now (PRD §12.1 M1 schema, SQLite):
-- SQLAlchemy models for `cameras`, `calibrations`, `processing_sessions`,
-  `speed_records` (skip `users` — auth is M1.5, FR-25). Write no raw SQL —
-  PRD §12.3 calls this out specifically so a future Postgres move is a
-  connection-string change, not a rewrite.
-- Alembic migrations, applied clean from scratch.
-- `calibrations` is **versioned, not mutated** (`version`, `is_active`) —
-  historical speed records must stay traceable to the exact calibration
-  that produced them (PRD §12.1's "what calibration produced this
-  number?" requirement).
-- `speed_records` denormalises `zone_distance_m` and
-  `applied_speed_limit_kmh` onto the row deliberately, so later config
-  changes can't retroactively alter history (FR-15). Don't normalise this
-  away.
-- `worker_manager.py`/`worker.py` start persisting sessions and records
-  instead of (or in addition to, during transition) holding them in
-  memory — this is the FR-22/FR-23 boundary's first real test under a new
-  kind of change; the DB access still must not cross into `vision/`, and
-  `backend/app/api/` still must not import `vision/` (`tests/test_boundaries.py`
-  keeps enforcing this).
-- `track_id` is only unique within a `processing_sessions` row, never
-  globally — do not build anything that treats it as a cross-run vehicle
-  identity (PRD §12.1 note).
+In scope right now:
+- **FR-01 (Add Camera API)**: Full CRUD REST API for cameras (`POST`, `GET`, `PUT`, `DELETE /api/cameras`).
+- **FR-02 (Calibration API)**: API to save/update camera calibrations.
+- **Admin UI**: A frontend application built with HTML, Vanilla CSS, and JavaScript. Needs a modern, premium design.
+- The UI should include pages for managing cameras and viewing the speed records datatable.
 
-**Explicitly out of scope. Do not implement these, even partially, even if it
-seems trivial or helpful:**
-- calibration API/wizard, live view, records table UI, auth, overspeed
-  detection/snapshots (M1.3–M1.5)
+**Explicitly out of scope. Do not implement these, even partially, even if it seems trivial or helpful:**
+- Operator live view, overspeed detection/snapshots (M1.4)
+- Auth and security (M1.5)
 - continuous/homography-based speed estimation over a sliding window (M3)
 - Docker (M2)
-- indexes beyond what M1 needs (PRD §12.3 defers `speed_records` indexes
-  until ~100k rows), `vehicle_detections`/per-frame storage (PRD §12.3,
-  explicitly excluded from M1)
+- indexes beyond what M1 needs (PRD §12.3 defers `speed_records` indexes until ~100k rows), `vehicle_detections`/per-frame storage (PRD §12.3, explicitly excluded from M1)
 - model training or fine-tuning — this project uses pretrained COCO weights only
 
-If a task appears to require something from the out-of-scope list, stop and tell
-me rather than building it.
+If a task appears to require something from the out-of-scope list, stop and tell me rather than building it.
 
 ## Calibration debt
 

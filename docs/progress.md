@@ -1,5 +1,21 @@
 # Progress log
 
+## M1.2 — Persistence (2026-09-16)
+
+M1.2 adds a SQLite database layer via SQLAlchemy and Alembic, moving from in-memory processing to persistent sessions.
+
+### What was built
+
+- `backend/app/db/database.py` and `backend/app/db/models.py` — SQLAlchemy configuration and Models for `cameras`, `calibrations`, `processing_sessions`, and `speed_records` according to PRD section 12.1.
+- `backend/alembic/` — Migrations system set up. `alembic upgrade head` applies the initial M1 schema.
+- `backend/app/services/worker_manager.py` — Updated `start_camera` to accept a DB Session, upsert `Camera` and `Calibration` entries, and create a `ProcessingSession` before spinning up the CV Worker.
+- `backend/app/services/worker.py` (`CVWorker`) — `start()` now raises `CalibrationError` synchronously (closing the FR-22 HTTP 409 issue). The worker persists `SpeedRecord`s and updates its `ProcessingSession` with `stopped_at`, `stop_reason`, and throughput stats when execution ends.
+- `backend/app/api/cameras.py` — Rejects `POST /api/cameras/start` with 409 if the camera is uncalibrated.
+- `backend/app/api/records.py` — Rebuilt `GET /api/speed-records` to query SQLite natively. 
+
+### Issues fixed
+- Addressed the M1.1 "Issues encountered" where `POST /api/cameras/start` did not return a 409 for uncalibrated cameras. This is now fully tested and enforced by the boundary checks.
+
 ## M1.1 — worker + API (2026-09-11)
 
 Controllable pipeline milestone (PRD §20 hard gate: "Start/stop from
