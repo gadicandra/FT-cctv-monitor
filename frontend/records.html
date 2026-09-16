@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart CCTV - Speed Records</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="bg-glow"></div>
+    
+    <nav class="navbar">
+        <div class="nav-brand">SmartCCTV</div>
+        <div class="nav-links">
+            <a href="/">Cameras</a>
+            <a href="/records.html" class="active">Speed Records</a>
+        </div>
+    </nav>
+    
+    <div class="container">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 2rem;">
+            <div>
+                <h1 class="page-title">Speed Records</h1>
+                <p class="subtitle">Live datatable of all vehicle detections and speed estimations</p>
+            </div>
+            <button class="btn btn-primary" onclick="loadRecords()">&#x21bb; Refresh</button>
+        </div>
+        
+        <div class="glass-card table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Camera</th>
+                        <th>Time</th>
+                        <th>Class</th>
+                        <th>Speed (km/h)</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="recordsTableBody">
+                    <!-- Populated by JS -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <script src="/js/api.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            loadRecords();
+            setInterval(loadRecords, 5000); // Poll every 5s
+        });
+
+        async function loadRecords() {
+            try {
+                const records = await ApiClient.getSpeedRecords();
+                const tbody = document.getElementById('recordsTableBody');
+                tbody.innerHTML = '';
+                
+                if (records.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center">No records found.</td></tr>';
+                    return;
+                }
+                
+                records.forEach(rec => {
+                    const tr = document.createElement('tr');
+                    
+                    let statusBadge = '<span class="badge badge-active">OK</span>';
+                    if (rec.is_overspeed) {
+                        statusBadge = '<span class="badge badge-warning">Overspeed</span>';
+                    }
+                    
+                    const timeStr = rec.exit_timestamp ? new Date(rec.exit_timestamp).toLocaleTimeString() : '-';
+                    
+                    tr.innerHTML = `
+                        <td>#${rec.id} (Trk: ${rec.track_id})</td>
+                        <td>${rec.camera_name || rec.camera_id}</td>
+                        <td>${timeStr}</td>
+                        <td style="text-transform:capitalize">${rec.vehicle_class}</td>
+                        <td><strong>${rec.speed_kmh}</strong> <span style="color:var(--text-muted);font-size:0.8rem">/ ${rec.applied_speed_limit_kmh}</span></td>
+                        <td>${statusBadge}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+    </script>
+</body>
+</html>
