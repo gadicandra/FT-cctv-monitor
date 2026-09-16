@@ -38,8 +38,49 @@ def _warm_up(client: TestClient) -> None:
 
 
 class TestLifecycle(unittest.TestCase):
+    def setUp(self):
+        # We need a camera and calibration in the DB before testing start/stop
+        with TestClient(app) as client:
+            _warm_up(client)
+            
+            # 1. Create a Camera
+            cam_resp = client.post("/api/cameras", json={
+                "name": "Test DTNTF",
+                "source_type": "file",
+                "source_url": "datasets/videos/Video_DTNTF_2.mp4",
+                "speed_limit_kmh": 30,
+                "direction_a_label": "masuk",
+                "direction_b_label": "keluar"
+            })
+            self.assertEqual(cam_resp.status_code, 200, cam_resp.text)
+            self.camera_id = cam_resp.json()["id"]
+            
+            # 2. Load the actual config and create a Calibration
+            import json
+            with open(CONFIG_PATH, "r") as f:
+                config = json.load(f)
+            
+            calib = config["calibration"]
+            calib_resp = client.post(f"/api/cameras/{self.camera_id}/calibrations", json={
+                "image_points": calib["image_points"],
+                "world_width_m": calib["world_width_m"],
+                "world_height_m": calib["world_height_m"],
+                "entry_line": calib["entry_line"],
+                "exit_line": calib["exit_line"]
+            })
+            self.assertEqual(calib_resp.status_code, 200, calib_resp.text)
+
+    def tearDown(self):
+        # Soft-delete (FR-03) so the next test's setUp can reuse the same
+        # camera name -- uniqueness is only enforced among non-deleted rows.
+        with TestClient(app) as client:
+            client.delete(f"/api/cameras/{self.camera_id}")
+
     def test_20_start_stop_cycles_leak_no_threads_or_fds(self) -> None:
         with TestClient(app) as client:
+            # Each `with TestClient(app)` block owns its own AnyIO portal and
+            # lazily-created worker thread -- warming up setUp's client does
+            # not warm up this one, since it is a separate portal instance.
             _warm_up(client)
             baseline_threads = threading.active_count()
             baseline_fds = _open_fd_count()
@@ -48,7 +89,7 @@ class TestLifecycle(unittest.TestCase):
             for cycle in range(CYCLE_COUNT):
                 cycle_start = time.perf_counter()
 
-                start_response = client.post("/api/cameras/start", json={"config_path": CONFIG_PATH})
+                start_response = client.post("/api/cameras/start", json={"camera_id": self.camera_id})
                 self.assertEqual(
                     start_response.status_code, 200,
                     msg=f"cycle {cycle}: start failed: {start_response.text}",
@@ -121,7 +162,7 @@ class TestLifecycle(unittest.TestCase):
             _warm_up(client)
             baseline_threads = threading.active_count()
 
-            start_response = client.post("/api/cameras/start", json={"config_path": CONFIG_PATH})
+            start_response = client.post("/api/cameras/start", json={"camera_id": self.camera_id})
             self.assertEqual(start_response.status_code, 200)
 
             stop_started_at = time.perf_counter()

@@ -7,7 +7,11 @@ class Camera(Base):
     __tablename__ = "cameras"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, unique=True, index=True, nullable=False)
+    # Not unique=True: FR-03 requires uniqueness only among non-deleted
+    # cameras, which backend/app/api/cameras.py enforces at the application
+    # layer -- a plain DB-level unique index would block reusing a
+    # soft-deleted camera's name.
+    name = Column(String, index=True, nullable=False)
     location = Column(String)
     source_type = Column(String, nullable=False)
     source_url = Column(String)

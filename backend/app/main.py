@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api import cameras, records, streams
+from backend.app.api import cameras, records, streams, calibrations
 from backend.app.services.worker_manager import WorkerManager
 
 
@@ -33,13 +33,25 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+
     app.include_router(cameras.router)
     app.include_router(streams.router)
     app.include_router(records.router)
+    app.include_router(calibrations.router)
 
     @app.get("/api/health")
     def health() -> dict:
         return {"status": "ok"}
+        
+    # Mount frontend UI
+    import os
+    from fastapi.staticfiles import StaticFiles
+    
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    frontend_dir = os.path.join(base_dir, "frontend")
+    os.makedirs(frontend_dir, exist_ok=True)
+    
+    app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
 
     return app
 

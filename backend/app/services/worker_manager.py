@@ -38,8 +38,8 @@ class WorkerManager:
         self._lock = threading.Lock()
         self._worker: CVWorker | None = None
 
-    def start_camera(self, camera_config: dict, db_session) -> None:
-        """Create and start a CVWorker for this config.
+    def start_camera(self, camera_id: int, db_session) -> None:
+        """Create and start a CVWorker for this camera ID.
 
         Rejects (FR-22) only if a worker is genuinely still running --
         a worker left over from a run that already finished or errored on
@@ -51,43 +51,34 @@ class WorkerManager:
             if self._worker is not None and self._worker.get_status()["status"] == "running":
                 raise CameraAlreadyRunningError("A camera is already running; stop it first.")
 
-            # Upsert Camera based on config (mocking FR-01 for M1)
-            camera_name = camera_config.get("camera_name", "camera")
-            camera = db_session.query(Camera).filter(Camera.name == camera_name).first()
+            camera = db_session.query(Camera).filter(Camera.id == camera_id, Camera.is_deleted == False).first()
             if not camera:
-                camera = Camera(
-                    name=camera_name,
-                    source_type="file",
-                    source_url=camera_config.get("source_videos", [""])[0],
-                    speed_limit_kmh=camera_config.get("speed_limit_kmh"),
-                    direction_a_label=camera_config.get("direction_a_label"),
-                    direction_b_label=camera_config.get("direction_b_label"),
-                )
-                db_session.add(camera)
-                db_session.commit()
-                db_session.refresh(camera)
+                from fastapi import HTTPException
+                raise HTTPException(status_code=404, detail="Camera not found")
 
-            # Upsert Calibration
-            cal_data = camera_config.get("calibration", {})
             calibration = db_session.query(Calibration).filter(
                 Calibration.camera_id == camera.id,
                 Calibration.is_active == True
             ).first()
             
             if not calibration:
-                calibration = Calibration(
-                    camera_id=camera.id,
-                    version=1,
-                    image_points=cal_data.get("image_points"),
-                    world_width_m=cal_data.get("world_width_m"),
-                    world_height_m=cal_data.get("world_height_m"),
-                    entry_line=cal_data.get("entry_line"),
-                    exit_line=cal_data.get("exit_line"),
-                    is_active=True
-                )
-                db_session.add(calibration)
-                db_session.commit()
-                db_session.refresh(calibration)
+                from backend.app.services.worker import CalibrationError
+                raise CalibrationError("No active calibration found for this camera")
+
+            camera_config = {
+                "camera_name": camera.name,
+                "source_videos": [camera.source_url],
+                "speed_limit_kmh": camera.speed_limit_kmh,
+                "direction_a_label": camera.direction_a_label,
+                "direction_b_label": camera.direction_b_label,
+                "calibration": {
+                    "image_points": calibration.image_points,
+                    "world_width_m": calibration.world_width_m,
+                    "world_height_m": calibration.world_height_m,
+                    "entry_line": calibration.entry_line,
+                    "exit_line": calibration.exit_line,
+                }
+            }
 
             worker = CVWorker(camera_config)
             worker.start()  # Raises CalibrationError if FR-06 check fails
