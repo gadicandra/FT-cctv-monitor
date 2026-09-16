@@ -24,9 +24,14 @@ class StartCameraRequest(BaseModel):
     config_path: str
 
 
+from sqlalchemy.orm import Session
+from backend.app.db.database import get_db
+
 @router.post("/start")
 def start_camera(
-    body: StartCameraRequest, manager: WorkerManager = Depends(get_worker_manager)
+    body: StartCameraRequest, 
+    manager: WorkerManager = Depends(get_worker_manager),
+    db: Session = Depends(get_db)
 ) -> dict:
     config_path = REPO_ROOT / body.config_path
     if not config_path.is_file():
@@ -35,9 +40,12 @@ def start_camera(
     camera_config = json.loads(config_path.read_text())
 
     try:
-        manager.start_camera(camera_config)
+        from backend.app.services.worker import CalibrationError
+        manager.start_camera(camera_config, db)
     except CameraAlreadyRunningError:
         raise HTTPException(status_code=409, detail="Camera already running")
+    except CalibrationError as e:
+        raise HTTPException(status_code=409, detail={"reason": "calibration_required", "message": str(e)})
 
     return {"status": "started", "camera_name": camera_config.get("camera_name")}
 
