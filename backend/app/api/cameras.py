@@ -1,53 +1,123 @@
-"""Camera control endpoints (FR-22).
+"""Camera CRUD and control endpoints (FR-01, FR-03, FR-04, FR-22).
 
-Thin routers only: this module talks to WorkerManager and nothing else.
-It must never import from vision/ -- that boundary is FR-23, enforced by
-tests/test_boundaries.py.
+Thin routers only: this module talks to the DB and to WorkerManager and
+nothing else. It must never import from vision/ -- that boundary is FR-23,
+enforced by tests/test_boundaries.py.
 """
-import json
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from backend.app.api.dependencies import get_worker_manager
+from backend.app.db.database import get_db
+from backend.app.db.models import Camera
+from backend.app.schemas.camera import CameraCreate, CameraResponse, CameraUpdate
+from backend.app.services.worker import CalibrationError
 from backend.app.services.worker_manager import CameraAlreadyRunningError, WorkerManager
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
+# FR-01: "For source_type: file, path must resolve inside a configured
+# allowlisted directory -- an arbitrary filesystem path is a path-traversal
+# vulnerability." datasets/videos/ is the one allowlisted directory per
+# CLAUDE.md's project conventions.
+ALLOWED_FILE_SOURCE_DIR = (REPO_ROOT / "datasets" / "videos").resolve()
+
 router = APIRouter(prefix="/api/cameras", tags=["cameras"])
 
 
+def _source_host(source_type: str, source_url: str | None) -> str | None:
+    """Strip credentials from source_url before it ever reaches a response.
+
+    An rtsp:// URL may embed a username/password; only the host (plus port,
+    if present) is safe to display. A file path carries no credentials.
+    """
+    if not source_url:
+        return None
+    if source_type == "rtsp":
+        parsed = urlparse(source_url)
+        if not parsed.hostname:
+            return None
+        return f"{parsed.hostname}:{parsed.port}" if parsed.port else parsed.hostname
+    return source_url
+
+
+def _to_response(camera: Camera) -> CameraResponse:
+    return CameraResponse(
+        id=camera.id,
+        name=camera.name,
+        location=camera.location,
+        source_type=camera.source_type,
+        source_host=_source_host(camera.source_type, camera.source_url),
+        speed_limit_kmh=camera.speed_limit_kmh,
+        direction_a_label=camera.direction_a_label,
+        direction_b_label=camera.direction_b_label,
+        status=camera.status,
+        is_deleted=camera.is_deleted,
+        created_at=camera.created_at,
+        updated_at=camera.updated_at,
+    )
+
+
+def _validate_file_source(source_url: str | None) -> None:
+    if not source_url:
+        raise HTTPException(status_code=422, detail="source_url is required for source_type 'file'")
+    resolved = (REPO_ROOT / source_url).resolve()
+    if not resolved.is_relative_to(ALLOWED_FILE_SOURCE_DIR):
+        raise HTTPException(
+            status_code=422,
+            detail=f"source_url must resolve inside {ALLOWED_FILE_SOURCE_DIR.relative_to(REPO_ROOT)}",
+        )
+
+
+@router.post("", response_model=CameraResponse)
+def create_camera(camera_in: CameraCreate, db: Session = Depends(get_db)) -> CameraResponse:
+    if camera_in.source_type == "file":
+        _validate_file_source(camera_in.source_url)
+
+    existing = db.query(Camera).filter(Camera.name == camera_in.name, Camera.is_deleted == False).first()
+    if existing:
+        raise HTTPException(status_code=409, detail=f"A camera named '{camera_in.name}' already exists")
+
+    camera = Camera(**camera_in.model_dump())
+    db.add(camera)
+    db.commit()
+    db.refresh(camera)
+    return _to_response(camera)
+
+
+@router.get("")
+def list_cameras(db: Session = Depends(get_db)) -> list[CameraResponse]:
+    cameras = db.query(Camera).filter(Camera.is_deleted == False).order_by(Camera.id).all()
+    return [_to_response(c) for c in cameras]
+
+
 class StartCameraRequest(BaseModel):
-    # M1: a path to a camera config JSON (e.g. configs/cameras/dtntf.json).
-    # M2 replaces this with a camera ID once cameras live in the database.
-    config_path: str
+    camera_id: int
 
 
-from sqlalchemy.orm import Session
-from backend.app.db.database import get_db
-
+# NOTE: these literal-path routes (/start, /stop, /status) must stay
+# registered before the parameterized /{camera_id} routes below --
+# FastAPI/Starlette matches routes in registration order, and "/status"
+# would otherwise be swallowed by GET /{camera_id} (camera_id="status"
+# fails int parsing -> a wrong 422 instead of running get_status()).
 @router.post("/start")
 def start_camera(
-    body: StartCameraRequest, 
+    body: StartCameraRequest,
     manager: WorkerManager = Depends(get_worker_manager),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ) -> dict:
-    config_path = REPO_ROOT / body.config_path
-    if not config_path.is_file():
-        raise HTTPException(status_code=404, detail=f"Config file not found: {body.config_path}")
-
-    camera_config = json.loads(config_path.read_text())
-
     try:
-        from backend.app.services.worker import CalibrationError
-        manager.start_camera(camera_config, db)
+        manager.start_camera(body.camera_id, db)
     except CameraAlreadyRunningError:
         raise HTTPException(status_code=409, detail="Camera already running")
     except CalibrationError as e:
         raise HTTPException(status_code=409, detail={"reason": "calibration_required", "message": str(e)})
 
-    return {"status": "started", "camera_name": camera_config.get("camera_name")}
+    return {"status": "started", "camera_id": body.camera_id}
 
 
 @router.post("/stop")
@@ -59,3 +129,64 @@ def stop_camera(manager: WorkerManager = Depends(get_worker_manager)) -> dict:
 @router.get("/status")
 def get_status(manager: WorkerManager = Depends(get_worker_manager)) -> dict:
     return manager.get_status()
+
+
+def _get_active_camera_or_404(camera_id: int, db: Session) -> Camera:
+    camera = db.query(Camera).filter(Camera.id == camera_id, Camera.is_deleted == False).first()
+    if not camera:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    return camera
+
+
+@router.get("/{camera_id}")
+def get_camera(camera_id: int, db: Session = Depends(get_db)) -> CameraResponse:
+    return _to_response(_get_active_camera_or_404(camera_id, db))
+
+
+@router.put("/{camera_id}")
+def update_camera(camera_id: int, camera_in: CameraUpdate, db: Session = Depends(get_db)) -> CameraResponse:
+    camera = _get_active_camera_or_404(camera_id, db)
+    updates = camera_in.model_dump(exclude_unset=True)
+
+    new_name = updates.get("name")
+    if new_name and new_name != camera.name:
+        existing = db.query(Camera).filter(
+            Camera.name == new_name, Camera.is_deleted == False, Camera.id != camera_id
+        ).first()
+        if existing:
+            raise HTTPException(status_code=409, detail=f"A camera named '{new_name}' already exists")
+
+    new_source_type = updates.get("source_type", camera.source_type)
+    new_source_url = updates.get("source_url", camera.source_url)
+    if new_source_type == "file" and "source_url" in updates:
+        _validate_file_source(new_source_url)
+
+    # FR-07: editing the source URL invalidates the active calibration --
+    # a calibration is only valid for the frame it was created from.
+    source_url_changed = "source_url" in updates and new_source_url != camera.source_url
+    if source_url_changed:
+        from backend.app.db.models import Calibration
+
+        active_calibration = db.query(Calibration).filter(
+            Calibration.camera_id == camera.id, Calibration.is_active == True
+        ).first()
+        if active_calibration:
+            active_calibration.is_active = False
+        camera.status = "unconfigured"
+
+    for field, value in updates.items():
+        setattr(camera, field, value)
+
+    db.commit()
+    db.refresh(camera)
+    return _to_response(camera)
+
+
+@router.delete("/{camera_id}")
+def delete_camera(camera_id: int, db: Session = Depends(get_db)) -> dict:
+    camera = _get_active_camera_or_404(camera_id, db)
+    # FR-03: soft-delete only -- speed records keep their foreign key so
+    # history stays readable.
+    camera.is_deleted = True
+    db.commit()
+    return {"status": "deleted", "id": camera_id}
