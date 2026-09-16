@@ -16,6 +16,8 @@ dependencies = [
     "numpy==2.5.2",
     "fastapi==0.115.14",
     "uvicorn[standard]==0.34.3",
+    "sqlalchemy==2.0.38",
+    "alembic==1.14.1",
 ]
 
 [build-system]
