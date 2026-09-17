@@ -23,6 +23,9 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))  # so `import vision` works when run directly
+
+from vision.calibration.homography import compute_homography, compute_zone_distance  # noqa: E402
 DEFAULT_GROUND_TRUTH_CSV = REPO_ROOT / "outputs" / "speed_records" / "dtntf_ground_truth.csv"
 DEFAULT_PIPELINE_CSV = REPO_ROOT / "outputs" / "speed_records" / "dtntf_speeds.csv"
 DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "cameras" / "dtntf.json"
@@ -120,6 +123,28 @@ def main() -> None:
     config = json.loads(args.config.read_text())
     calibration = config["calibration"]
 
+    # manual_ground_truth.py bakes manual_speed_kmh into the CSV using
+    # whatever zone_distance_m was active THE DAY IT WAS RUN. If the
+    # calibration is later corrected (as it was on 2026-09-17 -- see
+    # CLAUDE.md's "Calibration debt"), that stored number goes stale and
+    # silently compares the new pipeline against an old, wrong distance.
+    # Recomputing manual_speed_kmh here from the ground truth's own
+    # elapsed_seconds (calibration-independent -- just frame counts and
+    # fps) and THIS run's zone_distance_m keeps both sides on the same
+    # distance, always.
+    homography, _ = compute_homography(
+        [tuple(p) for p in calibration["image_points"]],
+        calibration["world_width_m"], calibration["world_height_m"],
+    )
+    zone_distance_m = compute_zone_distance(
+        (tuple(calibration["entry_line"][0]), tuple(calibration["entry_line"][1])),
+        (tuple(calibration["exit_line"][0]), tuple(calibration["exit_line"][1])),
+        homography,
+    )
+    for gt_row in ground_truth_rows:
+        elapsed_seconds = float(gt_row["elapsed_seconds"])
+        gt_row["manual_speed_kmh"] = f"{(zone_distance_m / elapsed_seconds) * 3.6:.4f}"
+
     print("=" * 70)
     print("ACCURACY EVALUATION (PRD Section 17)")
     print("=" * 70)
@@ -129,6 +154,7 @@ def main() -> None:
     print(f"pipeline file:       {args.pipeline}")
     print(f"zone geometry:       entry_line={calibration['entry_line']}  exit_line={calibration['exit_line']}")
     print(f"world_height_m:      {calibration['world_height_m']}")
+    print(f"zone_distance_m:     {zone_distance_m:.4f} (ground truth's manual_speed_kmh recomputed against this)")
     print(f"calibration_status:  {calibration.get('calibration_status', '(not set)')}")
     print(f"calibration_method:  {calibration.get('calibration_method', '(not set)')}")
     print()
