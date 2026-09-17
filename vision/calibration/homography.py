@@ -12,6 +12,32 @@ def _apply_homography(homography: np.ndarray, point: Point) -> np.ndarray:
     return transformed[:2] / transformed[2]
 
 
+def is_convex_quadrilateral(points: list[Point]) -> bool:
+    """True if the 4 points, taken in the given perimeter order, form a
+    convex quadrilateral (FR-06's "convex quadrilateral" acceptance check).
+
+    A self-intersecting ("bowtie") ordering, or one with a collinear/
+    degenerate edge, breaks the property that every turn between
+    consecutive edges rotates the same way -- that's what this checks,
+    rather than anything homography-specific.
+    """
+    if len(points) != 4:
+        return False
+    turn_signs = []
+    for i in range(4):
+        a = np.array(points[i], dtype=np.float64)
+        b = np.array(points[(i + 1) % 4], dtype=np.float64)
+        c = np.array(points[(i + 2) % 4], dtype=np.float64)
+        edge1, edge2 = b - a, c - b
+        # 2D cross product's z-component -- np.cross() itself no longer
+        # accepts plain 2D vectors in this numpy version.
+        cross = float(edge1[0] * edge2[1] - edge1[1] * edge2[0])
+        if cross == 0:
+            return False
+        turn_signs.append(cross > 0)
+    return all(turn_signs) or not any(turn_signs)
+
+
 def compute_homography(
     image_points: list[Point], world_width_m: float, world_height_m: float
 ) -> tuple[np.ndarray, list[float]]:
