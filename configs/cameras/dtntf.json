@@ -7,12 +7,12 @@
   "calibration": {
     "image_points": [[415, 288], [575, 239], [1263, 431], [684, 755]],
     "world_width_m": 6.0,
-    "world_height_m": 12.7105,
+    "world_height_m": 10.0,
     "entry_line": [[453, 357], [690, 271]],
     "exit_line": [[1259, 428], [683, 752]],
-    "calibration_method": "back-solved from single stopwatch ground truth",
-    "calibration_status": "tentative -- needs additional ground truth validation",
-    "calibration_notes": "world_height_m derived from 17.18 km/h reference (25m/5.24s stopwatch, Video_DTNTF_Kecepatan_std.mp4, track 33). Original assumption 25.0m corrected by factor 0.508421 (17.18 / 33.7909 km/h pipeline reading at the original 25.0m). Single data point -- treat all speed outputs as approximate until validated with additional independent measurements."
+    "calibration_method": "measured on-site with a measuring wheel (P1-P2 far edge to P4-P3 near edge, ~10m), 2026-09-17",
+    "calibration_status": "distance measured -- homography scale now physically grounded, but PRD's minimum 10 GPS-logged ground-truth passes across a speed range still has not been collected",
+    "calibration_notes": "world_height_m replaces the M0.5 back-solved value (12.7105m, derived from a single stopwatch pass) with a physical on-site measurement (~10m, measuring wheel, P1-P2 to P4-P3 edge). Cross-check: this value predicts an entry-to-exit zone distance of 5.3816m via compute_zone_distance(), which independently matches a second on-site measurement (entry line to exit line, ~5.4m) to within 2cm -- two independent physical measurements agree, which the previous single-stopwatch-point calibration never had. This lowers computed speeds by ~21% relative to the previous (12.7105m) calibration, since the previous value overstated the zone distance. Still short of PRD Section 17.1's minimum of 10 GPS-logged passes across a speed range and both directions -- re-run scripts/evaluate_accuracy.py against that independent ground truth before quoting any MAE/MAPE/bias figure externally."
   },
   "speed_limit_kmh": 30,
   "direction_a_label": "masuk",
