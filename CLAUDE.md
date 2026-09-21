@@ -54,9 +54,9 @@ Before deployment or any accuracy claim to a customer:
 4. Re-run `scripts/evaluate_accuracy.py` against that independent ground
    truth before quoting any MAE/MAPE/bias figure externally.
 
-Do not treat a future clean `evaluate_accuracy.py` run as closing this out
-unless steps 1–2 above have actually happened — a bigger ground-truth
-sample run against the same back-solved distance would still be circular.
+All M0.5 accuracy metrics (MAE, MAPE, bias) were computed against the
+old back-solved calibration (12.7105m) and are **no longer valid** under
+the current 26.25m calibration — they must be re-run before being cited.
 
 ## Known issues
 
