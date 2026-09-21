@@ -172,10 +172,9 @@ Remaining risk factors (unchanged from before):
 
 **Before deployment or any accuracy claim to a customer:**
 
-1. Physically measure, with a tape or wheel, the real-world distance
-   between the calibration quad's P1–P2 edge and P4–P3 edge (or whatever
-   physical markers correspond to them) at the camera site.
-2. Replace the back-solved `world_height_m` with that measured value.
+1. ~~Physically measure the real-world distance~~ — **DONE** (26.25m,
+   2026-09-21).
+2. ~~Replace the back-solved `world_height_m`~~ — **DONE** (26.25m).
 3. Collect at least 10 ground-truth passes with a GPS logger, across a
    speed range, both directions (PRD §17.1's protocol, not the stopwatch
    fallback).
