@@ -183,12 +183,13 @@ Remaining risk factors (unchanged from before):
 
 ## Recommendations
 
-- Do not proceed past M0.5 as "validated" on the strength of this report
-  alone — treat it as a consistency check that the pipeline's mechanics
-  (matching, crossing detection, metric computation) work correctly, not
-  as proof the calibration is correct.
+- The calibration distance is now physically measured (26.25m), resolving
+  the single biggest open unknown from the original M0.5 report. The
+  highest-leverage next step is now **collecting GPS-logged ground-truth
+  passes** (PRD §17.1 minimum of 10, ideally 25, across a speed range
+  and both directions) and re-running `evaluate_accuracy.py`.
 - Investigate whether the 16-frame entry-crossing lag seen on track 63
   recurs on other tracks/videos before concluding it's an isolated case.
-- Re-measure the zone physically (see Calibration debt) as the single
-  highest-leverage next step — it removes the biggest open unknown in
-  every number above.
+- This report's metric values should be treated as **historical only** —
+  they document what the pipeline produced under the old calibration, not
+  the current system's accuracy.
