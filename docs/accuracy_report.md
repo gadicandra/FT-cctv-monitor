@@ -25,10 +25,12 @@ debt" below for what remains.
 - Exit line: `[[1259,428],[683,752]]` — independent click, near the quad's
   own near edge but not required to be
 - `world_width_m`: 6.0 (unchanged, never back-solved)
-- `world_height_m`: **12.7105** (back-solved — see Calibration debt)
-- `zone_distance_m`: **6.8402** (computed live by `run_speed.py` from the
-  entry/exit line midpoints through the homography)
-- `calibration_status`: `tentative -- needs additional ground truth validation`
+- `world_height_m`: **12.7105** at time of this report (back-solved).
+  **Now superseded by 26.25m** (physically measured on-site, 2026-09-21).
+- `zone_distance_m`: **6.8402** at time of this report. **Now 14.1265m**
+  under the current 26.25m calibration.
+- `calibration_status`: was `tentative`; now `distance measured` (physical
+  measurement done, GPS ground-truth passes still needed)
 - Lighting/weather: daylight, clear, based on visual inspection of the clip
   only — no lux meter or weather log was recorded. This is a gap, not a
   measured "daylight-clear" condition tag.
