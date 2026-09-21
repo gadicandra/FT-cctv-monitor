@@ -60,6 +60,25 @@ Speeds are higher than the previous 10.0m calibration run (which produced
 the zone distance (14.1265m vs. ~5.38m), which proportionally scales up
 all computed speeds.
 
+### Impact on previous accuracy metrics
+
+**All M0.5 accuracy numbers are invalidated.** The M0.5 accuracy report
+(`docs/accuracy_report.md`) was computed under the back-solved 12.7105m
+calibration (zone distance 6.8402m). The current calibration (26.25m,
+zone 14.1265m) produces fundamentally different speeds — the M0.5
+per-vehicle errors, MAE, MAPE, and bias figures do not apply and must not
+be cited. A fresh `evaluate_accuracy.py` run against new ground truth
+(ideally GPS-logged, per PRD §17.1) is required before any accuracy claim.
+
+### Remaining calibration gap
+
+The physical distance measurement (steps 1–2 of the calibration debt from
+M0.5 and CLAUDE.md) is now resolved. What remains:
+- Collect at least 10 GPS-logged ground-truth passes across a speed range
+  and both directions (PRD §17.1).
+- Re-run `scripts/evaluate_accuracy.py` against that independent ground
+  truth.
+
 ## M1.2 — Persistence (2026-09-16)
 
 M1.2 adds a SQLite database layer via SQLAlchemy and Alembic, moving from in-memory processing to persistent sessions.
