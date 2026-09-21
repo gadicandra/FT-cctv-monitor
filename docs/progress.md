@@ -33,6 +33,33 @@ Zone distance cross-check: computed 14.1265m vs. independently measured
 independent physical measurement that confirms the homography's scale is
 in the right ballpark.
 
+### Reprocessed video (`Video_DTNTF_2.mp4`)
+
+Old processed video (`Video_DTNTF_2_speed.mp4`, computed under the 10.0m
+calibration) was deleted and reprocessed under the new 26.25m calibration.
+
+| Track | Class | Speed (km/h) | Direction | Frames | Zone (m) |
+|---|---|---|---|---|---|
+| 42 | motorcycle | 25.9 | masuk | 260–318 | 14.1265 |
+| 63 | motorcycle | 29.5 | masuk | 356–407 | 14.1265 |
+| 102 | car | 22.8 | masuk | 504–570 | 14.1265 |
+| 166 | motorcycle | 22.1 | masuk | 554–622 | 14.1265 |
+| 172 | car | 25.1 | masuk | 623–683 | 14.1265 |
+
+| | |
+|---|---|
+| Vehicles completed | 5 |
+| Speed range | 22.1 – 29.5 km/h |
+| Mean / median | 25.1 / 25.1 km/h |
+| Implausible (FR-12) | 0 |
+| Timed out | 0 |
+| Ghost tracks excluded | 27 |
+
+Speeds are higher than the previous 10.0m calibration run (which produced
+~9.9–11.3 km/h range), as expected — the new calibration more than doubles
+the zone distance (14.1265m vs. ~5.38m), which proportionally scales up
+all computed speeds.
+
 ## M1.2 — Persistence (2026-09-16)
 
 M1.2 adds a SQLite database layer via SQLAlchemy and Alembic, moving from in-memory processing to persistent sessions.
