@@ -84,13 +84,14 @@ trusts the DTNTF calibration's numbers as final:
   quote the overall MAPE as "the" accuracy figure; PRD §17.3/§21 are
   explicit that a blended number is close to meaningless here and that
   motorcycles are a first-class accuracy target, not an edge case.
-- **DTNTF's zone is now 6.8402m** (was 12.9784m in M0.4, before entry/exit
-  lines were decoupled from the calibration quad — see `docs/progress.md`
-  M0.5 section for why). Re-derived worst-case timing-quantisation error at
-  this zone length and the camera's actual 29.583333 fps is **~9.5% at
-  20 km/h** — larger than the 12% MAPE gate on its own, before any other
-  error source. A longer zone (or a higher-confidence detector at greater
-  range) is the highest-leverage fix if MAPE needs to come down.
+- **DTNTF's zone is now 14.1265m** (previously 6.8402m under the M0.5
+  back-solved calibration, and 5.3816m under the intermediate 10.0m
+  measurement — see `docs/progress.md` for the calibration history). The
+  current zone length, under the physically measured 26.25m calibration,
+  gives a worst-case timing-quantisation error of **~3.6% at 20 km/h** at
+  the camera's actual 29.583333 fps — substantially lower than the ~9.5%
+  figure under the previous 6.8402m zone. Still worth verifying with GPS
+  ground-truth passes before quoting accuracy externally.
 - **One M0.5 finding on `track 63` (`Video_DTNTF_2.mp4`) is unexplained
   beyond a plausible hypothesis:** the pipeline registered its entry-line
   crossing 16 frames later than a human's manual frame count (exit only 4
