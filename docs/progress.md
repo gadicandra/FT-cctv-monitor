@@ -388,11 +388,16 @@ plausibly adding box jitter. Not confirmed against a second occurrence.
 
 ### Calibration debt
 
-**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
+**UPDATE (2026-09-21): Steps 1–2 below are now DONE.** See the
+"Calibration update — physical distance remeasurement (2026-09-21)"
+section at the top of this file. `world_height_m` is now 26.25m
+(physically measured), replacing the 12.7105m back-solved value.
+
+~~**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
 was back-solved from one stopwatch ground-truth pass (Scenario B above),
 not physically measured. Every speed number produced by this calibration —
 including the M0.5 metrics that technically pass the PRD §20 hard gate —
-inherits that uncertainty.
+inherits that uncertainty.~~
 
 Before deployment or any accuracy claim to a customer:
 
