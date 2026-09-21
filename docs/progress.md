@@ -1,5 +1,84 @@
 # Progress log
 
+## Calibration update — physical distance remeasurement (2026-09-21)
+
+### What changed
+
+`world_height_m` in `configs/cameras/dtntf.json` updated from **10.0m to
+26.25m**, based on a revised on-site physical measurement of the distance
+from the calibration quad's P1–P2 (far) edge to its P4–P3 (near) edge.
+The entry-to-exit distance was independently measured on-site as 14.7m;
+the homography-computed zone distance is 14.1265m (~4% difference).
+
+This is the third calibration iteration for this value:
+1. **12.7105m** (M0.5) — back-solved from a single stopwatch pass, never
+   physically measured. Known circular.
+2. **10.0m** (post-M0.5) — first on-site measurement with a measuring
+   wheel. Cross-checked against a zone distance measurement (~5.4m).
+3. **26.25m** (current) — revised on-site measurement. The previous 10.0m
+   measurement was superseded by this more accurate measurement.
+
+### Calibration verification
+
+```
+Camera: DTNTF
+Frame: 1464x828 @ 29.583333 fps
+World dimensions: 6.0m (width) x 26.25m (height)
+Reprojection error: 0.000000px on all 4 points [OK]
+Computed zone distance (FR-08): 14.1265m
+```
+
+Zone distance cross-check: computed 14.1265m vs. independently measured
+14.7m on-site — the two agree to within ~4%, providing a second
+independent physical measurement that confirms the homography's scale is
+in the right ballpark.
+
+### Reprocessed video (`Video_DTNTF_2.mp4`)
+
+Old processed video (`Video_DTNTF_2_speed.mp4`, computed under the 10.0m
+calibration) was deleted and reprocessed under the new 26.25m calibration.
+
+| Track | Class | Speed (km/h) | Direction | Frames | Zone (m) |
+|---|---|---|---|---|---|
+| 42 | motorcycle | 25.9 | masuk | 260–318 | 14.1265 |
+| 63 | motorcycle | 29.5 | masuk | 356–407 | 14.1265 |
+| 102 | car | 22.8 | masuk | 504–570 | 14.1265 |
+| 166 | motorcycle | 22.1 | masuk | 554–622 | 14.1265 |
+| 172 | car | 25.1 | masuk | 623–683 | 14.1265 |
+
+| | |
+|---|---|
+| Vehicles completed | 5 |
+| Speed range | 22.1 – 29.5 km/h |
+| Mean / median | 25.1 / 25.1 km/h |
+| Implausible (FR-12) | 0 |
+| Timed out | 0 |
+| Ghost tracks excluded | 27 |
+
+Speeds are higher than the previous 10.0m calibration run (which produced
+~9.9–11.3 km/h range), as expected — the new calibration more than doubles
+the zone distance (14.1265m vs. ~5.38m), which proportionally scales up
+all computed speeds.
+
+### Impact on previous accuracy metrics
+
+**All M0.5 accuracy numbers are invalidated.** The M0.5 accuracy report
+(`docs/accuracy_report.md`) was computed under the back-solved 12.7105m
+calibration (zone distance 6.8402m). The current calibration (26.25m,
+zone 14.1265m) produces fundamentally different speeds — the M0.5
+per-vehicle errors, MAE, MAPE, and bias figures do not apply and must not
+be cited. A fresh `evaluate_accuracy.py` run against new ground truth
+(ideally GPS-logged, per PRD §17.1) is required before any accuracy claim.
+
+### Remaining calibration gap
+
+The physical distance measurement (steps 1–2 of the calibration debt from
+M0.5 and CLAUDE.md) is now resolved. What remains:
+- Collect at least 10 GPS-logged ground-truth passes across a speed range
+  and both directions (PRD §17.1).
+- Re-run `scripts/evaluate_accuracy.py` against that independent ground
+  truth.
+
 ## M1.2 — Persistence (2026-09-16)
 
 M1.2 adds a SQLite database layer via SQLAlchemy and Alembic, moving from in-memory processing to persistent sessions.
@@ -309,18 +388,24 @@ plausibly adding box jitter. Not confirmed against a second occurrence.
 
 ### Calibration debt
 
-**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
+**UPDATE (2026-09-21): Steps 1–2 below are now DONE.** See the
+"Calibration update — physical distance remeasurement (2026-09-21)"
+section at the top of this file. `world_height_m` is now 26.25m
+(physically measured), replacing the 12.7105m back-solved value.
+
+~~**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
 was back-solved from one stopwatch ground-truth pass (Scenario B above),
 not physically measured. Every speed number produced by this calibration —
 including the M0.5 metrics that technically pass the PRD §20 hard gate —
-inherits that uncertainty.
+inherits that uncertainty.~~
 
 Before deployment or any accuracy claim to a customer:
 
-1. Physically measure, with a tape or wheel, the real-world distance
-   between the calibration quad's P1-P2 edge and P4-P3 edge (or whatever
-   physical markers correspond to them) at the camera site.
-2. Replace the back-solved `world_height_m` with that measured value.
+1. ~~Physically measure, with a tape or wheel, the real-world distance
+   between the calibration quad's P1-P2 edge and P4-P3 edge~~ — **DONE**
+   (26.25m, 2026-09-21).
+2. ~~Replace the back-solved `world_height_m` with that measured value~~
+   — **DONE** (26.25m replaces 12.7105m).
 3. Collect at least 10 ground-truth passes with a GPS logger, across a
    speed range, in both directions (PRD §17.1's actual protocol, not the
    stopwatch fallback used here).

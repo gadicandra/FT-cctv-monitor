@@ -5,12 +5,14 @@ Living document, per PRD §17.4. Every section below states metric values,
 weather, and a per-class breakdown — an accuracy figure without those is
 not a result.
 
-**Status: DO NOT use these numbers to claim accuracy to a customer, and do
-not treat M0.5 as closed.** See "Calibration debt" below. The headline
-numbers pass the PRD §20 hard gate on paper, but the gate was designed
-assuming an independently-measured calibration and a real ground-truth
-sample size — neither condition holds here yet. Read the caveats before
-the numbers.
+**Status: METRICS BELOW ARE STALE — computed under a previous calibration
+(world_height_m=12.7105, zone=6.8402m) that has been superseded.**
+As of 2026-09-21, `world_height_m` is **26.25m** (physically measured
+on-site), zone distance is **14.1265m**. All speed values and error
+metrics in this report were produced under the old calibration and are
+**no longer valid**. A fresh `evaluate_accuracy.py` run against new
+ground truth is required before any accuracy claim. See "Calibration
+debt" below for what remains.
 
 ## Camera and calibration identity
 
@@ -23,10 +25,12 @@ the numbers.
 - Exit line: `[[1259,428],[683,752]]` — independent click, near the quad's
   own near edge but not required to be
 - `world_width_m`: 6.0 (unchanged, never back-solved)
-- `world_height_m`: **12.7105** (back-solved — see Calibration debt)
-- `zone_distance_m`: **6.8402** (computed live by `run_speed.py` from the
-  entry/exit line midpoints through the homography)
-- `calibration_status`: `tentative -- needs additional ground truth validation`
+- `world_height_m`: **12.7105** at time of this report (back-solved).
+  **Now superseded by 26.25m** (physically measured on-site, 2026-09-21).
+- `zone_distance_m`: **6.8402** at time of this report. **Now 14.1265m**
+  under the current 26.25m calibration.
+- `calibration_status`: was `tentative`; now `distance measured` (physical
+  measurement done, GPS ground-truth passes still needed)
 - Lighting/weather: daylight, clear, based on visual inspection of the clip
   only — no lux meter or weather log was recorded. This is a gap, not a
   measured "daylight-clear" condition tag.
@@ -140,23 +144,24 @@ visual review of `outputs/debug/dtntf2_track63_frames/frame_0340.jpg` through
 
 ## Calibration debt
 
-**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
-was back-solved from a single stopwatch ground-truth pass (Scenario B
-above), not physically measured. Every speed number in this report,
-including the metrics that "pass" the hard gate above, inherits that
-uncertainty — a wrong `world_height_m` rescales every reported speed by
-close to the same constant factor (confirmed empirically: rescaling from
-25.0m to 12.7105m moved all 5 `Video_DTNTF_2.mp4` speeds by 0.506–0.510×,
-essentially one shared factor, not 5 independent corrections).
+**UPDATE (2026-09-21): Steps 1–2 below are now DONE.** `world_height_m`
+has been updated to **26.25m** based on a physical on-site measurement
+(P1–P2 far edge to P4–P3 near edge). The entry-to-exit distance was
+independently measured as 14.7m; the homography-computed zone distance is
+14.1265m (~4% agreement). This replaces both the M0.5 back-solved value
+(12.7105m) and the intermediate on-site estimate (10.0m).
 
-Known, stated risk factors on top of the back-solved distance:
+**All metrics in this report were computed under the old 12.7105m
+calibration and are no longer valid.** Since changing `world_height_m`
+rescales every speed by a near-constant factor (confirmed empirically in
+M0.5: 0.506–0.510× across all 5 vehicles), every MAE, MAPE, bias, and
+per-vehicle error above is stale and must not be cited.
 
-- **Zone is short (6.8402 m).** Re-deriving PRD §8.4's timing-quantisation
-  table for this zone length, this camera's real 29.583333 fps, and a
-  20 km/h vehicle: elapsed time ≈ 1.23 s, worst-case frame-quantisation
-  error ≈ ±33 ms / 1.23 s ≈ **9.5%** — larger than the 12% MAPE gate on its
-  own, before any other error source. A short zone amplifies every other
-  error in this report.
+Remaining risk factors (unchanged from before):
+
+- Zone is now 14.1265m (up from 6.8402m), which significantly reduces
+  timing-quantisation error (~3.6% at 20 km/h vs. the previous ~9.5%),
+  but still below PRD §8.4's recommended 20–30m range.
 - **n=5**, all from one clip, one lighting condition, one direction
   (`masuk`) — PRD §17.1 calls for a minimum of 25 passes across a speed
   range, in both directions, GPS-preferred. This evaluation is far below
@@ -167,10 +172,9 @@ Known, stated risk factors on top of the back-solved distance:
 
 **Before deployment or any accuracy claim to a customer:**
 
-1. Physically measure, with a tape or wheel, the real-world distance
-   between the calibration quad's P1–P2 edge and P4–P3 edge (or whatever
-   physical markers correspond to them) at the camera site.
-2. Replace the back-solved `world_height_m` with that measured value.
+1. ~~Physically measure the real-world distance~~ — **DONE** (26.25m,
+   2026-09-21).
+2. ~~Replace the back-solved `world_height_m`~~ — **DONE** (26.25m).
 3. Collect at least 10 ground-truth passes with a GPS logger, across a
    speed range, both directions (PRD §17.1's protocol, not the stopwatch
    fallback).
@@ -179,12 +183,13 @@ Known, stated risk factors on top of the back-solved distance:
 
 ## Recommendations
 
-- Do not proceed past M0.5 as "validated" on the strength of this report
-  alone — treat it as a consistency check that the pipeline's mechanics
-  (matching, crossing detection, metric computation) work correctly, not
-  as proof the calibration is correct.
+- The calibration distance is now physically measured (26.25m), resolving
+  the single biggest open unknown from the original M0.5 report. The
+  highest-leverage next step is now **collecting GPS-logged ground-truth
+  passes** (PRD §17.1 minimum of 10, ideally 25, across a speed range
+  and both directions) and re-running `evaluate_accuracy.py`.
 - Investigate whether the 16-frame entry-crossing lag seen on track 63
   recurs on other tracks/videos before concluding it's an isolated case.
-- Re-measure the zone physically (see Calibration debt) as the single
-  highest-leverage next step — it removes the biggest open unknown in
-  every number above.
+- This report's metric values should be treated as **historical only** —
+  they document what the pipeline produced under the old calibration, not
+  the current system's accuracy.

@@ -33,9 +33,11 @@ not rely on Ultralytics' default download-into-cwd behavior.
 
 Videos live in `datasets/videos/` (never committed — see `.gitignore`). A
 calibrated camera config already exists at `configs/cameras/dtntf.json` for
-`datasets/videos/Video_DTNTF_2.mp4`. Its calibration is **tentative, not
-physically validated** — see `CLAUDE.md`'s "Calibration debt" section
-before treating any speed number it produces as real.
+`datasets/videos/Video_DTNTF_2.mp4`. Its calibration distance
+(`world_height_m=26.25`) is physically measured on-site, but accuracy has
+not yet been validated against GPS ground-truth passes — see `CLAUDE.md`'s
+"Calibration debt" section before treating any speed number it produces
+as independently validated.
 
 ## 4. Run the offline pipeline (no server)
 
