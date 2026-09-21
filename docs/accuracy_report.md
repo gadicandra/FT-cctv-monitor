@@ -144,23 +144,24 @@ visual review of `outputs/debug/dtntf2_track63_frames/frame_0340.jpg` through
 
 ## Calibration debt
 
-**The DTNTF calibration is currently TENTATIVE.** `world_height_m=12.7105`
-was back-solved from a single stopwatch ground-truth pass (Scenario B
-above), not physically measured. Every speed number in this report,
-including the metrics that "pass" the hard gate above, inherits that
-uncertainty — a wrong `world_height_m` rescales every reported speed by
-close to the same constant factor (confirmed empirically: rescaling from
-25.0m to 12.7105m moved all 5 `Video_DTNTF_2.mp4` speeds by 0.506–0.510×,
-essentially one shared factor, not 5 independent corrections).
+**UPDATE (2026-09-21): Steps 1–2 below are now DONE.** `world_height_m`
+has been updated to **26.25m** based on a physical on-site measurement
+(P1–P2 far edge to P4–P3 near edge). The entry-to-exit distance was
+independently measured as 14.7m; the homography-computed zone distance is
+14.1265m (~4% agreement). This replaces both the M0.5 back-solved value
+(12.7105m) and the intermediate on-site estimate (10.0m).
 
-Known, stated risk factors on top of the back-solved distance:
+**All metrics in this report were computed under the old 12.7105m
+calibration and are no longer valid.** Since changing `world_height_m`
+rescales every speed by a near-constant factor (confirmed empirically in
+M0.5: 0.506–0.510× across all 5 vehicles), every MAE, MAPE, bias, and
+per-vehicle error above is stale and must not be cited.
 
-- **Zone is short (6.8402 m).** Re-deriving PRD §8.4's timing-quantisation
-  table for this zone length, this camera's real 29.583333 fps, and a
-  20 km/h vehicle: elapsed time ≈ 1.23 s, worst-case frame-quantisation
-  error ≈ ±33 ms / 1.23 s ≈ **9.5%** — larger than the 12% MAPE gate on its
-  own, before any other error source. A short zone amplifies every other
-  error in this report.
+Remaining risk factors (unchanged from before):
+
+- Zone is now 14.1265m (up from 6.8402m), which significantly reduces
+  timing-quantisation error (~3.6% at 20 km/h vs. the previous ~9.5%),
+  but still below PRD §8.4's recommended 20–30m range.
 - **n=5**, all from one clip, one lighting condition, one direction
   (`masuk`) — PRD §17.1 calls for a minimum of 25 passes across a speed
   range, in both directions, GPS-preferred. This evaluation is far below
