@@ -1,5 +1,23 @@
 # Progress log
 
+## Calibration update — physical distance remeasurement (2026-09-21)
+
+### What changed
+
+`world_height_m` in `configs/cameras/dtntf.json` updated from **10.0m to
+26.25m**, based on a revised on-site physical measurement of the distance
+from the calibration quad's P1–P2 (far) edge to its P4–P3 (near) edge.
+The entry-to-exit distance was independently measured on-site as 14.7m;
+the homography-computed zone distance is 14.1265m (~4% difference).
+
+This is the third calibration iteration for this value:
+1. **12.7105m** (M0.5) — back-solved from a single stopwatch pass, never
+   physically measured. Known circular.
+2. **10.0m** (post-M0.5) — first on-site measurement with a measuring
+   wheel. Cross-checked against a zone distance measurement (~5.4m).
+3. **26.25m** (current) — revised on-site measurement. The previous 10.0m
+   measurement was superseded by this more accurate measurement.
+
 ## M1.2 — Persistence (2026-09-16)
 
 M1.2 adds a SQLite database layer via SQLAlchemy and Alembic, moving from in-memory processing to persistent sessions.
