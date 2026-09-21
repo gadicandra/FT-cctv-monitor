@@ -30,15 +30,17 @@ If a task appears to require something from the out-of-scope list, stop and tell
 
 ## Calibration debt
 
-**The DTNTF calibration is currently TENTATIVE, not physically validated.**
-`world_height_m=12.7105` in `configs/cameras/dtntf.json` was back-solved
-from a single stopwatch ground-truth pass (25m/5.24s = 17.18 km/h on
-`Video_DTNTF_Kecepatan_std.mp4`), not measured with a tape or wheel at the
-camera site. Every speed number this calibration has ever produced —
-including the M0.5 accuracy metrics above — must be treated as
-approximate. This is recorded in the config itself
-(`calibration_status`/`calibration_method`/`calibration_notes` fields) so
-it is never silently mistaken for a real calibration.
+**The DTNTF calibration distance is now physically measured, but accuracy
+has not been independently validated against GPS ground truth.**
+`world_height_m=26.25` in `configs/cameras/dtntf.json` was measured
+on-site (P1–P2 far edge to P4–P3 near edge = 26.25m, entry line to
+exit line = 14.7m), replacing the previous back-solved value (12.7105m
+from a stopwatch pass) and the intermediate on-site estimate (10.0m).
+The homography-computed zone distance is 14.1265m, consistent with the
+14.7m on-site measurement to within ~4%.
+
+This resolves the M0.5 calibration debt's steps 1–2 (physical
+measurement). What remains before deployment or any accuracy claim:
 
 Before deployment or any accuracy claim to a customer:
 1. Physically measure, with a tape or wheel, the real-world distance
