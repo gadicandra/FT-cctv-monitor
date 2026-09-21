@@ -18,6 +18,21 @@ This is the third calibration iteration for this value:
 3. **26.25m** (current) — revised on-site measurement. The previous 10.0m
    measurement was superseded by this more accurate measurement.
 
+### Calibration verification
+
+```
+Camera: DTNTF
+Frame: 1464x828 @ 29.583333 fps
+World dimensions: 6.0m (width) x 26.25m (height)
+Reprojection error: 0.000000px on all 4 points [OK]
+Computed zone distance (FR-08): 14.1265m
+```
+
+Zone distance cross-check: computed 14.1265m vs. independently measured
+14.7m on-site — the two agree to within ~4%, providing a second
+independent physical measurement that confirms the homography's scale is
+in the right ballpark.
+
 ## M1.2 — Persistence (2026-09-16)
 
 M1.2 adds a SQLite database layer via SQLAlchemy and Alembic, moving from in-memory processing to persistent sessions.
