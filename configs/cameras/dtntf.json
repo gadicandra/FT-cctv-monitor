@@ -7,7 +7,7 @@
   "calibration": {
     "image_points": [[415, 288], [575, 239], [1263, 431], [684, 755]],
     "world_width_m": 6.0,
-    "world_height_m": 10.0,
+    "world_height_m": 26.25,
     "entry_line": [[453, 357], [690, 271]],
     "exit_line": [[1259, 428], [683, 752]],
     "calibration_method": "measured on-site with a measuring wheel (P1-P2 far edge to P4-P3 near edge, ~10m), 2026-09-17",
