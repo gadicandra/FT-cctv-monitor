@@ -1,6 +1,6 @@
 {
   "camera_name": "DTNTF",
-  "source_videos": ["datasets/videos/Video_DTNTF_2.mp4"],
+  "source_videos": ["datasets/videos/Video_DTNTF_3.mp4"],
   "frame_width": 1464,
   "frame_height": 828,
   "video_fps": 29.583333,
