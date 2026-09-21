@@ -5,12 +5,14 @@ Living document, per PRD §17.4. Every section below states metric values,
 weather, and a per-class breakdown — an accuracy figure without those is
 not a result.
 
-**Status: DO NOT use these numbers to claim accuracy to a customer, and do
-not treat M0.5 as closed.** See "Calibration debt" below. The headline
-numbers pass the PRD §20 hard gate on paper, but the gate was designed
-assuming an independently-measured calibration and a real ground-truth
-sample size — neither condition holds here yet. Read the caveats before
-the numbers.
+**Status: METRICS BELOW ARE STALE — computed under a previous calibration
+(world_height_m=12.7105, zone=6.8402m) that has been superseded.**
+As of 2026-09-21, `world_height_m` is **26.25m** (physically measured
+on-site), zone distance is **14.1265m**. All speed values and error
+metrics in this report were produced under the old calibration and are
+**no longer valid**. A fresh `evaluate_accuracy.py` run against new
+ground truth is required before any accuracy claim. See "Calibration
+debt" below for what remains.
 
 ## Camera and calibration identity
 
