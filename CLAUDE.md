@@ -28,6 +28,13 @@ In scope right now:
 
 If a task appears to require something from the out-of-scope list, stop and tell me rather than building it.
 
+Note: `streams.py`/`frame_buffer.py` (FR-18 live stream), `is_overspeed`,
+and `snapshot_path` already exist in the codebase — built early, during
+M1.1, not part of M1.3 work. Left in place (functional, covered by
+passing tests) rather than stripped. See `docs/progress.md`'s "Repository
+cleanup and M1.4 scope-creep note" for detail. Do not mistake this for
+M1.3 scope, and do not rebuild it from scratch when M1.4 starts.
+
 ## Calibration debt
 
 **The DTNTF calibration distance is now physically measured, but accuracy

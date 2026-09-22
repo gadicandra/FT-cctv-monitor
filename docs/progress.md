@@ -1,5 +1,46 @@
 # Progress log
 
+## Repository cleanup and M1.4 scope-creep note (2026-09-22)
+
+### What changed
+
+Removed three stray tracked files that were not part of any milestone's
+actual deliverable: `run_commits.sh` (a one-time replay script for the
+M0.4 commit history, hardcoding a branch name no longer in use),
+`select_calibration_points_screenshot_07.09.2026.png` (a screenshot
+committed to the repo root, against the "never commit snapshots"
+convention), and `DEPLOYMENT_GUIDE.md` (a "production deployment" guide
+written against the M0.2-era pipeline only — no mention of the backend,
+database, or frontend added since — premature for a project that has
+neither auth (M1.5) nor Docker (M2) yet). All three entered the repo in
+the same commit (`34a25ac`, mislabeled `"feat: edit README.md"`, which
+actually carried the entire M1.1 milestone).
+
+### Known scope note: FR-18/overspeed/snapshot predate M1.3, belong to M1.4
+
+`CLAUDE.md`'s M1.3 out-of-scope list names "operator live view, overspeed
+detection/snapshots (M1.4)." PRD.md's milestone table agrees (FR-18–20 are
+M1.4). However, this functionality already exists in the codebase, built
+during M1.1 (see the M1.1 section below) rather than added now:
+
+- `backend/app/api/streams.py` + `backend/app/services/frame_buffer.py` —
+  the FR-18 MJPEG live-stream endpoint, built and verified as part of
+  M1.1's own hard-gate check ("start/stop from `/docs`," manually verified
+  against a live browser tab on the stream).
+- `is_overspeed` — computed in `worker_manager.py`/`worker.py` and exposed
+  via `GET /api/speed-records`, rendered as a badge in
+  `frontend/records.html`.
+- `snapshot_path` — a column on `speed_records` (M1.2 schema) and exposed
+  as `has_snapshot` in the records API; no actual snapshot-capture logic
+  exists anywhere, only the placeholder field.
+
+This is not new work from this cleanup session — it is pre-existing scope
+creep from M1.1, flagged here so it is not mistaken for M1.3 work. Per
+the person's decision, it is left as-is (it is functional and covered by
+passing tests) rather than stripped or hidden; M1.4 should be scoped as
+"build the operator-facing dashboard/UI around this existing plumbing,"
+not "build live view/overspeed/snapshots from scratch."
+
 ## Calibration update — physical distance remeasurement (2026-09-21)
 
 ### What changed
