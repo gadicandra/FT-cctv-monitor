@@ -73,7 +73,40 @@ class ApiClient {
         return `${API_BASE}/cameras/${cameraId}/calibrations/reference-frame?_=${Date.now()}`;
     }
 
-    static async getSpeedRecords() {
-        return this.request('/speed-records');
+    static async login(username, password) {
+        return this.request('/auth/login', {
+            method: 'POST',
+            body: JSON.stringify({ username, password }),
+        });
+    }
+
+    static async logout() {
+        return this.request('/auth/logout', { method: 'POST' });
+    }
+
+    static async getCurrentUser() {
+        return this.request('/auth/me');
+    }
+
+    static async getRetentionSettings() {
+        return this.request('/settings');
+    }
+
+    static async updateRetentionSettings(settings) {
+        return this.request('/settings', {
+            method: 'PUT',
+            body: JSON.stringify(settings),
+        });
+    }
+
+    static async getSpeedRecords(filters = {}) {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                params.set(key, value);
+            }
+        });
+        const query = params.toString();
+        return this.request(`/speed-records${query ? `?${query}` : ''}`);
     }
 }

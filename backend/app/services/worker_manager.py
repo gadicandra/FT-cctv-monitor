@@ -66,6 +66,7 @@ class WorkerManager:
                 raise CalibrationError("No active calibration found for this camera")
 
             camera_config = {
+                "camera_id": camera.id,
                 "camera_name": camera.name,
                 "source_videos": [camera.source_url],
                 "speed_limit_kmh": camera.speed_limit_kmh,

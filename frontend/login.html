@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart CCTV - Login</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="bg-glow"></div>
+
+    <div class="container" style="display:flex; align-items:center; justify-content:center; min-height:100vh;">
+        <div class="glass-card" style="width:100%; max-width:380px;">
+            <div class="nav-brand" style="margin-bottom:0.5rem;">SmartCCTV</div>
+            <h2 style="margin-bottom:1.5rem;">Admin Login</h2>
+            <form id="loginForm" onsubmit="submitLogin(event)">
+                <div class="form-group">
+                    <label>Username</label>
+                    <input type="text" name="username" class="form-control" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" name="password" class="form-control" required>
+                </div>
+                <p id="loginError" style="display:none; margin-bottom:1rem; font-size:0.9rem; color:var(--danger);"></p>
+                <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Log in</button>
+            </form>
+            <p class="subtitle" style="margin-top:1.5rem; margin-bottom:0; font-size:0.85rem;">
+                No account yet? Create one on the server with <code>scripts/create_admin.py</code>.
+            </p>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        async function submitLogin(event) {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const errorEl = document.getElementById('loginError');
+            errorEl.style.display = 'none';
+            try {
+                await ApiClient.login(formData.get('username'), formData.get('password'));
+                window.location.href = '/';
+            } catch (e) {
+                errorEl.textContent = e.message || 'Login failed';
+                errorEl.style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>

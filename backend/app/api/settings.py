@@ -1,0 +1,23 @@
+"""Retention settings (FR-17): "configured values are surfaced in the
+admin UI, not buried in a config file."
+"""
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from backend.app.db.database import get_db
+from backend.app.schemas.settings import RetentionSettingsResponse, RetentionSettingsUpdate
+from backend.app.services import retention_service
+
+router = APIRouter(prefix="/api/settings", tags=["settings"])
+
+
+@router.get("", response_model=RetentionSettingsResponse)
+def get_settings(db: Session = Depends(get_db)):
+    return retention_service.get_or_create_settings(db)
+
+
+@router.put("", response_model=RetentionSettingsResponse)
+def update_settings(body: RetentionSettingsUpdate, db: Session = Depends(get_db)):
+    return retention_service.update_settings(
+        db, body.snapshot_retention_days, body.speed_record_retention_days
+    )

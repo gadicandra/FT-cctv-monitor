@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api import cameras, records, streams, calibrations
+from backend.app.api import auth, cameras, records, settings, streams, calibrations
 from backend.app.services.worker_manager import WorkerManager
 
 
@@ -34,10 +34,19 @@ def create_app() -> FastAPI:
     )
 
 
-    app.include_router(cameras.router)
+    # streams.router's literal GET /stream must be registered before
+    # cameras.router's GET /{camera_id} -- Starlette matches routes across
+    # the whole app in registration order, and an int-typed path param
+    # matches "stream" as a candidate (then fails int parsing -> a wrong
+    # 422) before Starlette ever tries a route registered later. Same
+    # reasoning as cameras.py's own /start-/stop-/status-before-{camera_id}
+    # ordering, just across routers instead of within one.
     app.include_router(streams.router)
+    app.include_router(cameras.router)
     app.include_router(records.router)
     app.include_router(calibrations.router)
+    app.include_router(auth.router)
+    app.include_router(settings.router)
 
     @app.get("/api/health")
     def health() -> dict:

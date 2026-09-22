@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart CCTV - Live View</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="bg-glow"></div>
+
+    <nav class="navbar">
+        <div class="nav-brand">SmartCCTV</div>
+        <div class="nav-links">
+            <a href="/">Cameras</a>
+            <a href="/live.html" class="active">Live View</a>
+            <a href="/records.html">Speed Records</a>
+            <a href="/settings.html">Settings</a>
+            <span id="authStatus" style="font-size:0.85rem; color:var(--text-muted);"></span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div style="margin-bottom: 2rem;">
+            <h1 class="page-title">Live View</h1>
+            <p class="subtitle">Annotated stream and speed records for the currently running camera</p>
+        </div>
+
+        <div class="wizard-layout">
+            <div class="glass-card canvas-card" id="streamCard">
+                <p class="subtitle">Checking camera status...</p>
+            </div>
+
+            <div class="glass-card wizard-sidebar">
+                <h3>Recent detections</h3>
+                <p class="subtitle" style="margin-bottom:1rem;">Arrives on a separate channel from the video -- keeps updating even if the stream above stalls.</p>
+                <div id="recentRecords" class="point-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth-nav.js"></script>
+    <script>
+        let lastCameraId = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            refreshStatus();
+            refreshRecords();
+            setInterval(refreshStatus, 2000);
+            setInterval(refreshRecords, 3000);
+        });
+
+        async function refreshStatus() {
+            const card = document.getElementById('streamCard');
+            try {
+                const status = await ApiClient.getCameraStatus();
+                if (status.status === 'running') {
+                    if (status.camera_id !== lastCameraId) {
+                        // Only replace the <img> when the running camera changes,
+                        // so an already-loading MJPEG stream isn't restarted every poll.
+                        card.innerHTML = `
+                            <div style="width:100%;">
+                                <p style="margin-bottom:1rem;"><strong>${status.camera_name || 'Camera #' + status.camera_id}</strong>
+                                    <span class="badge badge-active" style="margin-left:0.5rem;">Live</span>
+                                </p>
+                                <img src="/api/cameras/stream" style="max-width:100%; border-radius:8px; border:1px solid var(--card-border);">
+                            </div>
+                        `;
+                        lastCameraId = status.camera_id;
+                    }
+                    updateFpsBadge(status.fps);
+                } else {
+                    lastCameraId = null;
+                    card.innerHTML = `
+                        <div style="text-align:center; padding: 3rem 1rem;">
+                            <p class="subtitle">No camera is currently running.</p>
+                            <a class="btn btn-primary" href="/">Go to Cameras</a>
+                        </div>
+                    `;
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function updateFpsBadge(fps) {
+            let fpsEl = document.getElementById('fpsReadout');
+            if (!fpsEl) {
+                const container = document.querySelector('#streamCard p');
+                if (!container) return;
+                fpsEl = document.createElement('span');
+                fpsEl.id = 'fpsReadout';
+                fpsEl.style.marginLeft = '0.5rem';
+                fpsEl.style.color = 'var(--text-muted)';
+                fpsEl.style.fontSize = '0.85rem';
+                container.appendChild(fpsEl);
+            }
+            fpsEl.textContent = `${fps} fps`;
+        }
+
+        async function refreshRecords() {
+            try {
+                const data = await ApiClient.getSpeedRecords({ page_size: 10 });
+                const list = document.getElementById('recentRecords');
+                list.innerHTML = '';
+                if (data.items.length === 0) {
+                    list.innerHTML = '<p class="subtitle">No speed records yet.</p>';
+                    return;
+                }
+                data.items.forEach((rec) => {
+                    const row = document.createElement('div');
+                    row.className = 'point-row';
+                    const badge = rec.is_overspeed ? ' ⚠' : '';
+                    row.innerHTML = `<span>${rec.vehicle_class} (Trk ${rec.track_id})</span><span>${rec.speed_kmh} km/h${badge}</span>`;
+                    list.appendChild(row);
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+    </script>
+</body>
+</html>

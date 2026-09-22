@@ -3,6 +3,45 @@ from sqlalchemy import Column, Integer, String, Float, Boolean, JSON, ForeignKey
 from sqlalchemy.orm import relationship
 from .database import Base
 
+class User(Base):
+    """Admin account (FR-25). Created only via scripts/create_admin.py --
+    there is no signup endpoint, and no default account ships in the repo."""
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String, unique=True, nullable=False, index=True)
+    password_hash = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    sessions = relationship("UserSession", back_populates="user")
+
+
+class UserSession(Base):
+    """A logged-in session (FR-25: "sessions expire"). The token is the
+    opaque value stored in the session cookie; expires_at is checked on
+    every request, not just at login time."""
+    __tablename__ = "user_sessions"
+
+    token = Column(String, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+
+    user = relationship("User", back_populates="sessions")
+
+
+class RetentionSettings(Base):
+    """Single-row settings table (FR-17). Always id=1 -- see
+    retention_service.get_or_create_settings(). Configurable from the admin
+    UI, not buried in a config file, per FR-17's acceptance."""
+    __tablename__ = "retention_settings"
+
+    id = Column(Integer, primary_key=True)
+    snapshot_retention_days = Column(Integer, nullable=False)
+    speed_record_retention_days = Column(Integer, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
 class Camera(Base):
     __tablename__ = "cameras"
 

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart CCTV - Settings</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="bg-glow"></div>
+
+    <nav class="navbar">
+        <div class="nav-brand">SmartCCTV</div>
+        <div class="nav-links">
+            <a href="/">Cameras</a>
+            <a href="/live.html">Live View</a>
+            <a href="/records.html">Speed Records</a>
+            <a href="/settings.html" class="active">Settings</a>
+            <span id="authStatus" style="font-size:0.85rem; color:var(--text-muted);"></span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div style="margin-bottom: 2rem;">
+            <h1 class="page-title">Settings</h1>
+            <p class="subtitle">Data retention (FR-17)</p>
+        </div>
+
+        <div class="glass-card" style="max-width:500px;">
+            <p class="subtitle" style="margin-bottom:1.5rem;">
+                A scheduled job (<code>scripts/run_retention_cleanup.py</code>) deletes
+                snapshot files and speed records older than these periods. It does not
+                run itself -- it must be scheduled externally (e.g. a daily cron job).
+            </p>
+            <form id="retentionForm" onsubmit="submitSettings(event)">
+                <div class="form-group">
+                    <label>Snapshot retention (days)</label>
+                    <input type="number" name="snapshot_retention_days" class="form-control" min="1" required>
+                </div>
+                <div class="form-group">
+                    <label>Speed record retention (days)</label>
+                    <input type="number" name="speed_record_retention_days" class="form-control" min="1" required>
+                </div>
+                <p id="saveMessage" class="result-ok" style="display:none; margin-bottom:1rem; font-size:0.9rem;"></p>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth-nav.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', loadSettings);
+
+        async function loadSettings() {
+            try {
+                const settings = await ApiClient.getRetentionSettings();
+                document.querySelector('[name=snapshot_retention_days]').value = settings.snapshot_retention_days;
+                document.querySelector('[name=speed_record_retention_days]').value = settings.speed_record_retention_days;
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function submitSettings(event) {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const messageEl = document.getElementById('saveMessage');
+            try {
+                await ApiClient.updateRetentionSettings({
+                    snapshot_retention_days: parseInt(formData.get('snapshot_retention_days')),
+                    speed_record_retention_days: parseInt(formData.get('speed_record_retention_days')),
+                });
+                messageEl.style.color = 'var(--success)';
+                messageEl.textContent = 'Saved.';
+                messageEl.style.display = 'block';
+            } catch (e) {
+                messageEl.style.color = 'var(--danger)';
+                messageEl.textContent = e.message || 'Failed to save';
+                messageEl.style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>

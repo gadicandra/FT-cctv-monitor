@@ -18,6 +18,7 @@ dependencies = [
     "uvicorn[standard]==0.34.3",
     "sqlalchemy==2.0.38",
     "alembic==1.14.1",
+    "argon2-cffi==25.1.0",
 ]
 
 [build-system]

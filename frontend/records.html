@@ -13,7 +13,10 @@
         <div class="nav-brand">SmartCCTV</div>
         <div class="nav-links">
             <a href="/">Cameras</a>
+            <a href="/live.html">Live View</a>
             <a href="/records.html" class="active">Speed Records</a>
+            <a href="/settings.html">Settings</a>
+            <span id="authStatus" style="font-size:0.85rem; color:var(--text-muted);"></span>
         </div>
     </nav>
     
@@ -23,19 +26,54 @@
                 <h1 class="page-title">Speed Records</h1>
                 <p class="subtitle">Live datatable of all vehicle detections and speed estimations</p>
             </div>
-            <button class="btn btn-primary" onclick="loadRecords()">&#x21bb; Refresh</button>
+            <button class="btn btn-primary" onclick="applyFilters()">&#x21bb; Refresh</button>
         </div>
-        
+
+        <div class="glass-card" style="margin-bottom: 1.5rem;">
+            <div class="grid-2" style="grid-template-columns: repeat(4, 1fr); gap: 1rem;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label>Camera</label>
+                    <select id="filterCamera" class="form-control" onchange="applyFilters()">
+                        <option value="">All cameras</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label>Vehicle class</label>
+                    <select id="filterClass" class="form-control" onchange="applyFilters()">
+                        <option value="">All classes</option>
+                        <option value="car">Car</option>
+                        <option value="motorcycle">Motorcycle</option>
+                        <option value="bus">Bus</option>
+                        <option value="truck">Truck</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label>From</label>
+                    <input type="datetime-local" id="filterStart" class="form-control" onchange="applyFilters()">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label>To</label>
+                    <input type="datetime-local" id="filterEnd" class="form-control" onchange="applyFilters()">
+                </div>
+            </div>
+            <label style="display:flex; align-items:center; gap:0.5rem; margin-top:1rem; color:var(--text-muted); font-size:0.9rem;">
+                <input type="checkbox" id="filterOverspeed" onchange="applyFilters()">
+                Overspeed only
+            </label>
+        </div>
+
         <div class="glass-card table-container">
             <table>
                 <thead>
                     <tr>
                         <th>ID</th>
                         <th>Camera</th>
+                        <th>Date</th>
                         <th>Time</th>
                         <th>Class</th>
                         <th>Speed (km/h)</th>
                         <th>Status</th>
+                        <th>Snapshot</th>
                     </tr>
                 </thead>
                 <tbody id="recordsTableBody">
@@ -43,46 +81,112 @@
                 </tbody>
             </table>
         </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 1.5rem;">
+            <p class="subtitle" id="paginationSummary" style="margin-bottom:0;"></p>
+            <div style="display:flex; gap:0.75rem;">
+                <button class="btn" id="prevPageBtn" onclick="changePage(-1)">&larr; Previous</button>
+                <button class="btn" id="nextPageBtn" onclick="changePage(1)">Next &rarr;</button>
+            </div>
+        </div>
     </div>
-    
+
     <script src="/js/api.js"></script>
+    <script src="/js/auth-nav.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            loadRecords();
+        const PAGE_SIZE = 25;
+        let currentPage = 1;
+        let currentTotal = 0;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadCameraOptions();
+            await loadRecords();
             setInterval(loadRecords, 5000); // Poll every 5s
         });
 
+        async function loadCameraOptions() {
+            try {
+                const cameras = await ApiClient.getCameras();
+                const select = document.getElementById('filterCamera');
+                cameras.forEach((cam) => {
+                    const option = document.createElement('option');
+                    option.value = cam.id;
+                    option.textContent = cam.name;
+                    select.appendChild(option);
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function applyFilters() {
+            currentPage = 1;
+            loadRecords();
+        }
+
+        function changePage(delta) {
+            const nextPage = currentPage + delta;
+            if (nextPage < 1) return;
+            if ((nextPage - 1) * PAGE_SIZE >= currentTotal) return;
+            currentPage = nextPage;
+            loadRecords();
+        }
+
         async function loadRecords() {
             try {
-                const records = await ApiClient.getSpeedRecords();
+                const filters = {
+                    camera_id: document.getElementById('filterCamera').value,
+                    vehicle_class: document.getElementById('filterClass').value,
+                    overspeed_only: document.getElementById('filterOverspeed').checked ? 'true' : '',
+                    start_time: document.getElementById('filterStart').value,
+                    end_time: document.getElementById('filterEnd').value,
+                    page: currentPage,
+                    page_size: PAGE_SIZE,
+                };
+                const data = await ApiClient.getSpeedRecords(filters);
+                currentTotal = data.total;
+
                 const tbody = document.getElementById('recordsTableBody');
                 tbody.innerHTML = '';
-                
-                if (records.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center">No records found.</td></tr>';
-                    return;
+
+                if (data.items.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center">No records found.</td></tr>';
+                } else {
+                    data.items.forEach(rec => {
+                        const tr = document.createElement('tr');
+
+                        let statusBadge = '<span class="badge badge-active">OK</span>';
+                        if (rec.is_overspeed) {
+                            statusBadge = '<span class="badge badge-warning">Overspeed</span>';
+                        }
+
+                        const exitDate = rec.exit_timestamp ? new Date(rec.exit_timestamp) : null;
+                        const dateStr = exitDate ? exitDate.toLocaleDateString() : '-';
+                        const timeStr = exitDate ? exitDate.toLocaleTimeString() : '-';
+
+                        const snapshotCell = rec.has_snapshot
+                            ? `<a href="/api/speed-records/${rec.id}/snapshot" target="_blank">View</a>`
+                            : '<span style="color:var(--text-muted);">&mdash;</span>';
+
+                        tr.innerHTML = `
+                            <td>#${rec.id} (Trk: ${rec.track_id})</td>
+                            <td>${rec.camera_name || rec.camera_id}</td>
+                            <td>${dateStr}</td>
+                            <td>${timeStr}</td>
+                            <td style="text-transform:capitalize">${rec.vehicle_class}</td>
+                            <td><strong>${rec.speed_kmh}</strong> <span style="color:var(--text-muted);font-size:0.8rem">/ ${rec.applied_speed_limit_kmh}</span></td>
+                            <td>${statusBadge}</td>
+                            <td>${snapshotCell}</td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
                 }
-                
-                records.forEach(rec => {
-                    const tr = document.createElement('tr');
-                    
-                    let statusBadge = '<span class="badge badge-active">OK</span>';
-                    if (rec.is_overspeed) {
-                        statusBadge = '<span class="badge badge-warning">Overspeed</span>';
-                    }
-                    
-                    const timeStr = rec.exit_timestamp ? new Date(rec.exit_timestamp).toLocaleTimeString() : '-';
-                    
-                    tr.innerHTML = `
-                        <td>#${rec.id} (Trk: ${rec.track_id})</td>
-                        <td>${rec.camera_name || rec.camera_id}</td>
-                        <td>${timeStr}</td>
-                        <td style="text-transform:capitalize">${rec.vehicle_class}</td>
-                        <td><strong>${rec.speed_kmh}</strong> <span style="color:var(--text-muted);font-size:0.8rem">/ ${rec.applied_speed_limit_kmh}</span></td>
-                        <td>${statusBadge}</td>
-                    `;
-                    tbody.appendChild(tr);
-                });
+
+                const start = data.total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+                const end = Math.min(currentPage * PAGE_SIZE, data.total);
+                document.getElementById('paginationSummary').textContent = `Showing ${start}-${end} of ${data.total}`;
+                document.getElementById('prevPageBtn').disabled = currentPage <= 1;
+                document.getElementById('nextPageBtn').disabled = currentPage * PAGE_SIZE >= data.total;
             } catch (e) {
                 console.error(e);
             }
