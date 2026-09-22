@@ -156,6 +156,8 @@ class CVWorker:
         with self._lock:
             return {
                 "status": self._status,
+                "camera_id": self.camera_config.get("camera_id"),
+                "camera_name": self.camera_config.get("camera_name"),
                 "fps": round(self._fps, 2),
                 "frames_processed": self._frames_processed,
                 "speed_records_count": len(self._speed_records),
