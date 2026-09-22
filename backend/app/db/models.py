@@ -30,6 +30,18 @@ class UserSession(Base):
     user = relationship("User", back_populates="sessions")
 
 
+class RetentionSettings(Base):
+    """Single-row settings table (FR-17). Always id=1 -- see
+    retention_service.get_or_create_settings(). Configurable from the admin
+    UI, not buried in a config file, per FR-17's acceptance."""
+    __tablename__ = "retention_settings"
+
+    id = Column(Integer, primary_key=True)
+    snapshot_retention_days = Column(Integer, nullable=False)
+    speed_record_retention_days = Column(Integer, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+
 class Camera(Base):
     __tablename__ = "cameras"
 
