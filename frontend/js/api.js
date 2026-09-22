@@ -58,7 +58,21 @@ class ApiClient {
             body: JSON.stringify(calibrationData),
         });
     }
-    
+
+    static async getCamera(cameraId) {
+        return this.request(`/cameras/${cameraId}`);
+    }
+
+    static async captureReferenceFrame(cameraId) {
+        return this.request(`/cameras/${cameraId}/calibrations/reference-frame`, { method: 'POST' });
+    }
+
+    // Not a JSON endpoint (image/jpeg) -- callers set an <img>/canvas source
+    // to this URL directly rather than going through request().
+    static referenceFrameUrl(cameraId) {
+        return `${API_BASE}/cameras/${cameraId}/calibrations/reference-frame?_=${Date.now()}`;
+    }
+
     static async getSpeedRecords() {
         return this.request('/speed-records');
     }

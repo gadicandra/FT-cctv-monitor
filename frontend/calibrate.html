@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart CCTV - Calibrate Camera</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="bg-glow"></div>
+
+    <nav class="navbar">
+        <div class="nav-brand">SmartCCTV</div>
+        <div class="nav-links">
+            <a href="/">Cameras</a>
+            <a href="/records.html">Speed Records</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div style="margin-bottom: 2rem;">
+            <h1 class="page-title">Calibrate Camera</h1>
+            <p class="subtitle" id="cameraSubtitle">Loading camera...</p>
+        </div>
+
+        <div class="wizard-steps" id="wizardSteps">
+            <div class="wizard-step" data-step="capture">1. Reference frame</div>
+            <div class="wizard-step" data-step="quad">2. Ground plane</div>
+            <div class="wizard-step" data-step="entry">3. Entry line</div>
+            <div class="wizard-step" data-step="exit">4. Exit line</div>
+            <div class="wizard-step" data-step="review">5. Confirm</div>
+        </div>
+
+        <div class="wizard-layout">
+            <div class="glass-card canvas-card">
+                <div id="captureEmptyState" class="capture-empty-state">
+                    <p class="subtitle">No reference frame captured yet for this camera.</p>
+                    <button class="btn btn-primary" id="captureBtn" onclick="captureFrame()">Capture Reference Frame</button>
+                </div>
+                <div id="canvasWrap" class="canvas-wrap" style="display:none;">
+                    <canvas id="calibCanvas"></canvas>
+                </div>
+            </div>
+
+            <div class="glass-card wizard-sidebar">
+                <h3 id="instructionTitle">Step 1</h3>
+                <p class="subtitle" id="instructionText" style="margin-bottom:1rem;">
+                    Capture a still frame from the camera's source to use as the calibration canvas.
+                </p>
+
+                <div id="pointList" class="point-list"></div>
+
+                <div class="wizard-actions" id="pointActions" style="display:none;">
+                    <button class="btn" id="undoBtn" onclick="undoPoint()">Undo point</button>
+                    <button class="btn btn-danger" id="resetBtn" onclick="resetPoints()">Reset all</button>
+                </div>
+
+                <form id="reviewForm" style="display:none;" onsubmit="submitCalibrationWizard(event)">
+                    <div class="form-group">
+                        <label>World width (metres) — far/near edge (P1&ndash;P2 / P4&ndash;P3)</label>
+                        <input type="number" step="0.01" min="0.01" name="world_width_m" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label>World height (metres) — far-to-near distance</label>
+                        <input type="number" step="0.01" min="0.01" name="world_height_m" class="form-control" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Compute &amp; Save Calibration</button>
+                </form>
+
+                <div id="resultPanel" class="result-panel" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/calibrate.js"></script>
+</body>
+</html>
