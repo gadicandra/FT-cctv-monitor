@@ -8,32 +8,66 @@ ask. Do not invent a requirement and do not silently pick an interpretation.
 
 ## Current milestone
 
-**M1.3 — Admin UI & Configuration API.**
+**M1.6 — RTSP integration (real camera).**
 
-M1.2 (Persistence) is done — SQLite database, SQLAlchemy models, and Alembic migrations are in place. The CV worker now persists speed records and processing sessions, and the API fetches from the DB.
+M1.5 (Auth, overspeed, snapshots) is done:
+- **FR-25 (Admin login)**: `users`/`user_sessions` tables, Argon2id
+  password hashing (`argon2-cffi`), session-cookie auth
+  (`GET/POST /api/auth/*`), `scripts/create_admin.py` as the only way to
+  create an account (no signup endpoint, no default account in the repo).
+- **FR-16 (Snapshot capture)**: on an overspeed record, `worker.py` saves
+  a JPEG of the fully-annotated frame via
+  `backend/app/services/snapshot_service.py`, outside the repository and
+  outside the web root (`SNAPSHOT_STORAGE_DIR`, env-configurable). Storage
+  failure is caught and logged, never blocks the speed record write.
+  Served only through `GET /api/speed-records/{id}/snapshot`, gated by
+  `get_current_user`.
+- **FR-17 (Retention)**: `retention_settings` table (admin-editable via
+  `GET/PUT /api/settings` and `frontend/settings.html`, defaults 30/365
+  days), `scripts/run_retention_cleanup.py` does the actual deletion.
+  **Not self-scheduling** — needs an external cron entry to actually run
+  periodically; that cron entry itself is a deployment step, not code.
+- FR-15 (overspeed flagging) has existed since M1.1.
 
-In scope right now:
-- **FR-01 (Add Camera API)**: Full CRUD REST API for cameras (`POST`, `GET`, `PUT`, `DELETE /api/cameras`).
-- **FR-02 (Calibration API)**: API to save/update camera calibrations.
-- **Admin UI**: A frontend application built with HTML, Vanilla CSS, and JavaScript. Needs a modern, premium design.
-- The UI should include pages for managing cameras and viewing the speed records datatable.
+M1.4's one open item is still open: **PRD §20's "latency does not grow
+over 30 minutes" remains unverified** — deferred here, to be checked once
+this milestone's real RTSP camera gives a genuinely continuous source
+(see the M1.4 note in `docs/progress.md` for why).
+
+In scope right now (PRD §20 M1.6 Definition of Done: "Unplug the camera's
+network cable: status goes `error`, process survives, recovery works, no
+credential appears in any log line."):
+- **FR-02 (Test camera connection)**: before saving an RTSP camera, open
+  the stream and grab one frame within 15s, returning `ok` (+ resolution/
+  FPS), `auth_failed`, `unreachable`, or `timeout` — never a generic error.
+- **FR-24 (RTSP resilience)**: `vision/video/capture.py` is file-only
+  today; add RTSP support with reconnect/backoff on stream loss, status
+  `error` during an outage, tracker state reset on recovery (track IDs
+  cannot be trusted across a gap), no partial speed record spanning the
+  outage.
+- Credential handling per PRD §15.1: RTSP credentials live in an
+  environment variable, the `cameras` row stores only `credential_ref`
+  (a lookup key), the worker resolves it at connection time, and no log
+  line ever prints a full RTSP URL.
+
+**Blocked on the person, not on code:** this milestone needs a real RTSP
+stream URL from the DTNTF camera's UniFi Protect controller (Settings →
+Advanced → RTSP on the camera, not the `/protect/timelapse/...` web link
+given earlier — that's a browser-only page, not a stream `cv2.VideoCapture`
+can open). Ask before writing RTSP-handling code against an unverified URL.
 
 **Explicitly out of scope. Do not implement these, even partially, even if it seems trivial or helpful:**
-- Operator live view, overspeed detection/snapshots (M1.4)
-- Auth and security (M1.5)
+- FR-26 (role-based authorization / operator vs supervisor roles) — M2.
+  `get_current_user` only proves *a* valid admin is logged in; it does not
+  yet gate every endpoint besides the snapshot one, and that's deliberate
+  until M2
 - continuous/homography-based speed estimation over a sliding window (M3)
 - Docker (M2)
+- Statistics/85th-percentile reporting (FR-21, M2.3)
 - indexes beyond what M1 needs (PRD §12.3 defers `speed_records` indexes until ~100k rows), `vehicle_detections`/per-frame storage (PRD §12.3, explicitly excluded from M1)
 - model training or fine-tuning — this project uses pretrained COCO weights only
 
 If a task appears to require something from the out-of-scope list, stop and tell me rather than building it.
-
-Note: `streams.py`/`frame_buffer.py` (FR-18 live stream), `is_overspeed`,
-and `snapshot_path` already exist in the codebase — built early, during
-M1.1, not part of M1.3 work. Left in place (functional, covered by
-passing tests) rather than stripped. See `docs/progress.md`'s "Repository
-cleanup and M1.4 scope-creep note" for detail. Do not mistake this for
-M1.3 scope, and do not rebuild it from scratch when M1.4 starts.
 
 ## Calibration debt
 
