@@ -75,7 +75,7 @@ function renderCameras() {
             
             <div style="display:flex; gap:1rem;">
                 ${actionBtn}
-                <button class="btn" style="border:1px solid var(--card-border); color:white; background:transparent;" onclick="showCalibrationModal(${cam.id})">Calibrate</button>
+                <a class="btn" style="border:1px solid var(--card-border); color:white; background:transparent;" href="/calibrate.html?camera_id=${cam.id}">Calibrate</a>
             </div>
         `;
         grid.appendChild(card);
@@ -128,23 +128,3 @@ async function submitAddCamera(event) {
     }
 }
 
-function showCalibrationModal(cameraId) {
-    document.getElementById('calibrationModal').classList.add('active');
-    document.getElementById('calibCameraId').value = cameraId;
-}
-
-async function submitCalibration(event) {
-    event.preventDefault();
-    const cameraId = document.getElementById('calibCameraId').value;
-    const jsonStr = document.getElementById('calibJson').value;
-    
-    try {
-        const payload = JSON.parse(jsonStr);
-        await ApiClient.createCalibration(cameraId, payload);
-        document.getElementById('calibrationModal').classList.remove('active');
-        event.target.reset();
-        alert("Calibration applied successfully!");
-    } catch (e) {
-        alert("Failed to apply calibration: " + e.message);
-    }
-}
