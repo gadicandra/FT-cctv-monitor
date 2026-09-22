@@ -1,13 +1,53 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from typing import List
 
 from backend.app.db.database import get_db
-from backend.app.db.models import Calibration
+from backend.app.db.models import Calibration, Camera
 from backend.app.schemas.calibration import CalibrationCreate, CalibrationResponse
 from backend.app.services.calibration_service import CalibrationValidationError, validate_and_compute
+from backend.app.services.frame_capture_service import (
+    FrameCaptureError,
+    capture_reference_frame,
+    get_reference_frame_path,
+)
 
 router = APIRouter(prefix="/api/cameras/{camera_id}/calibrations", tags=["calibrations"])
+
+
+def _get_camera_or_404(camera_id: int, db: Session) -> Camera:
+    camera = db.query(Camera).filter(Camera.id == camera_id, Camera.is_deleted == False).first()
+    if not camera:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    return camera
+
+
+@router.post("/reference-frame")
+def capture_camera_reference_frame(camera_id: int, db: Session = Depends(get_db)) -> dict:
+    """FR-05: grab a still frame from the camera's source for the calibration canvas."""
+    camera = _get_camera_or_404(camera_id, db)
+    try:
+        _, width, height = capture_reference_frame(camera.id, camera.source_type, camera.source_url)
+    except FrameCaptureError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    return {
+        "reference_frame_url": f"/api/cameras/{camera_id}/calibrations/reference-frame",
+        "frame_width": width,
+        "frame_height": height,
+    }
+
+
+@router.get("/reference-frame")
+def get_camera_reference_frame(camera_id: int, db: Session = Depends(get_db)) -> FileResponse:
+    """FR-05: redisplay the most recently captured reference frame."""
+    _get_camera_or_404(camera_id, db)
+    path = get_reference_frame_path(camera_id)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="No reference frame captured yet -- POST this same URL first")
+    return FileResponse(path, media_type="image/jpeg")
+
 
 @router.get("/active", response_model=CalibrationResponse)
 def get_active_calibration(camera_id: int, db: Session = Depends(get_db)):
@@ -42,6 +82,11 @@ def create_calibration(camera_id: int, cal_in: CalibrationCreate, db: Session = 
         existing_active.is_active = False
         new_version = existing_active.version + 1
 
+    # FR-05: link this calibration to whichever reference frame is
+    # currently on disk for the camera, if one was ever captured.
+    frame_path = get_reference_frame_path(camera_id)
+    reference_frame_path = str(frame_path) if frame_path.exists() else None
+
     db_cal = Calibration(
         camera_id=camera_id,
         version=new_version,
@@ -49,6 +94,7 @@ def create_calibration(camera_id: int, cal_in: CalibrationCreate, db: Session = 
         homography_matrix=homography_matrix,
         zone_distance_m=zone_distance_m,
         reprojection_error_px=max_reprojection_error_px,
+        reference_frame_path=reference_frame_path,
         **cal_in.model_dump()
     )
     db.add(db_cal)
