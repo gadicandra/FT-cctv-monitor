@@ -147,6 +147,12 @@ h1, h2, h3 {
     box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4);
 }
 
+.btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none !important;
+}
+
 .btn-danger {
     background: rgba(239, 68, 68, 0.1);
     color: var(--danger);

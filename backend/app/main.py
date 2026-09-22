@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api import cameras, records, streams, calibrations
+from backend.app.api import auth, cameras, records, streams, calibrations
 from backend.app.services.worker_manager import WorkerManager
 
 
@@ -45,6 +45,7 @@ def create_app() -> FastAPI:
     app.include_router(cameras.router)
     app.include_router(records.router)
     app.include_router(calibrations.router)
+    app.include_router(auth.router)
 
     @app.get("/api/health")
     def health() -> dict:
