@@ -242,28 +242,36 @@ class CVWorker:
         finally:
             db.close()
 
-    def _persist_speed_record(self, record: SpeedRecord) -> None:
+    def _persist_speed_record(self, record: SpeedRecord, annotated_frame=None) -> None:
         with self._lock:
             db_session_id = self._db_session_id
             zone_distance_m = self._zone_distance_m
 
         if db_session_id is None:
             return
-            
+
         from backend.app.db.database import SessionLocal
         from backend.app.db.models import SpeedRecord as DBSpeedRecord, ProcessingSession
+        from backend.app.services.snapshot_service import save_snapshot
         db = SessionLocal()
         try:
             session_rec = db.query(ProcessingSession).filter(ProcessingSession.id == db_session_id).first()
             if not session_rec:
                 return
-            
+
             speed_limit_kmh = self.camera_config["speed_limit_kmh"]
             direction_labels = {
                 "direction_a": self.camera_config["direction_a_label"],
                 "direction_b": self.camera_config["direction_b_label"],
             }
-            
+            is_overspeed = record.speed_kmh > speed_limit_kmh
+
+            # FR-16: only overspeed events get a snapshot. A storage failure
+            # (returns None) must never block the speed record itself.
+            snapshot_path = None
+            if is_overspeed and annotated_frame is not None:
+                snapshot_path = save_snapshot(session_rec.id, record.track_id, annotated_frame)
+
             db_record = DBSpeedRecord(
                 camera_id=session_rec.camera_id,
                 session_id=session_rec.id,
@@ -275,7 +283,8 @@ class CVWorker:
                 elapsed_seconds=record.elapsed_seconds,
                 zone_distance_m=zone_distance_m,
                 applied_speed_limit_kmh=speed_limit_kmh,
-                is_overspeed=record.speed_kmh > speed_limit_kmh,
+                is_overspeed=is_overspeed,
+                snapshot_path=snapshot_path,
                 quality_flag=record.status
             )
             db.add(db_record)
@@ -304,6 +313,7 @@ class CVWorker:
             frame_start = time.perf_counter()
 
             tracked_vehicles = tracker.track(frame)
+            newly_completed_records: list[SpeedRecord] = []
             for vehicle in tracked_vehicles:
                 trail = trails.setdefault(vehicle.track_id, deque(maxlen=TRACKING_TRAIL_LENGTH))
                 trail.append(vehicle.ground_contact_point)
@@ -315,7 +325,7 @@ class CVWorker:
                     completed_by_track_id[vehicle.track_id] = record
                     with self._lock:
                         self._speed_records.append(record)
-                    self._persist_speed_record(record)
+                    newly_completed_records.append(record)
 
             annotated = annotate_tracking_frame(frame, tracked_vehicles, trails)
             draw_zone_overlay(annotated, image_points, entry_line, exit_line)
@@ -326,6 +336,12 @@ class CVWorker:
                         annotated, vehicle.box, f"{record.speed_kmh:.1f} km/h",
                         implausible=(record.status == "implausible"),
                     )
+
+            # Persisted only once the frame is fully annotated -- FR-16's
+            # overspeed snapshot is the frame as an operator would actually
+            # see it, speed label included, not the bare detection frame.
+            for record in newly_completed_records:
+                self._persist_speed_record(record, annotated_frame=annotated)
 
             frame_durations.append(time.perf_counter() - frame_start)
             window_total = sum(frame_durations)
