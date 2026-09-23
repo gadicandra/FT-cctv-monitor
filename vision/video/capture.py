@@ -1,13 +1,20 @@
-"""Read frames from a local video file.
+"""Read frames from a local video file or an RTSP stream.
 
-RTSP sources and reconnection handling are out of scope until M2 (FR-24).
-This module is local-file-only for now.
+RTSP sources and reconnection handling are FR-24 (M1.6) -- see
+RTSPCapture below.
 """
+import logging
+import time
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
+from urllib.parse import urlparse
 
 import cv2
 import numpy as np
+
+from vision.config import RTSP_RECONNECT_BACKOFF_CEILING_SECONDS
+
+logger = logging.getLogger(__name__)
 
 
 class VideoOpenError(Exception):
@@ -59,6 +66,109 @@ class VideoFileCapture:
         self._cap.release()
 
     def __enter__(self) -> "VideoFileCapture":
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.release()
+
+
+class RTSPConnectionError(Exception):
+    """Raised when an RTSP stream cannot be opened at all on first connect.
+
+    A stream that dies *after* it was open is handled by
+    reconnect_with_backoff() instead of raising -- that one retries
+    forever, because a real camera outage can last arbitrarily long and
+    giving up isn't this class's call to make.
+    """
+
+
+class RTSPCapture:
+    """Opens an RTSP stream; can reconnect it with exponential backoff
+    after the stream drops (FR-24).
+
+    Never logs or exposes rtsp_url itself -- only a redacted host:port --
+    so credentials embedded in the URL (rtsp://user:pass@host) never reach
+    a log line (PRD Section 15.1). This class never sees a
+    `credential_ref`, only the already-resolved URL; resolving that
+    lookup key into a real URL is the caller's job
+    (backend/app/services/worker.py), done in memory, never logged.
+
+    `opener` and `sleep_fn` exist so tests can exercise reconnect/backoff
+    against a fake stream instead of a real camera -- they default to the
+    real `cv2.VideoCapture` and `time.sleep`.
+    """
+
+    def __init__(
+        self,
+        rtsp_url: str,
+        backoff_ceiling_seconds: float = RTSP_RECONNECT_BACKOFF_CEILING_SECONDS,
+        opener: Callable[[str], "cv2.VideoCapture"] = cv2.VideoCapture,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.rtsp_url = rtsp_url
+        self.backoff_ceiling_seconds = backoff_ceiling_seconds
+        self._opener = opener
+        self._sleep = sleep_fn
+
+        self._cap = self._opener(self.rtsp_url)
+        if not self._cap.isOpened():
+            self._cap.release()
+            raise RTSPConnectionError(f"Could not open RTSP stream at {self.redacted_host}")
+
+    @property
+    def redacted_host(self) -> str:
+        parsed = urlparse(self.rtsp_url)
+        if not parsed.hostname:
+            return "unknown-host"
+        return f"{parsed.hostname}:{parsed.port}" if parsed.port else parsed.hostname
+
+    @property
+    def fps(self) -> float:
+        return self._cap.get(cv2.CAP_PROP_FPS)
+
+    @property
+    def resolution(self) -> tuple[int, int]:
+        width = int(self._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(self._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        return width, height
+
+    def read(self) -> np.ndarray | None:
+        """One frame, or None if this call had nothing -- the caller
+        decides whether repeated Nones mean "the stream died, reconnect"."""
+        ok, frame = self._cap.read()
+        return frame if ok else None
+
+    def reconnect_with_backoff(self) -> None:
+        """FR-24: release the dead connection, then retry forever,
+        sleeping 2**(attempt-1) seconds between attempts (capped at
+        backoff_ceiling_seconds). Never gives up on its own -- a real
+        outage can last arbitrarily long; the caller (CVWorker) decides
+        when to stop trying, e.g. on an explicit stop(). Logs each
+        attempt's number and the redacted host, never the URL.
+        """
+        self._cap.release()
+        attempt = 0
+        while True:
+            attempt += 1
+            sleep_seconds = min(2 ** (attempt - 1), self.backoff_ceiling_seconds)
+            logger.warning(
+                "RTSP stream at %s down, reconnect attempt %d in %.1fs",
+                self.redacted_host, attempt, sleep_seconds,
+            )
+            self._sleep(sleep_seconds)
+            self._cap = self._opener(self.rtsp_url)
+            if self._cap.isOpened():
+                logger.info(
+                    "RTSP stream at %s reconnected after %d attempt(s)",
+                    self.redacted_host, attempt,
+                )
+                return
+            self._cap.release()
+
+    def release(self) -> None:
+        self._cap.release()
+
+    def __enter__(self) -> "RTSPCapture":
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
