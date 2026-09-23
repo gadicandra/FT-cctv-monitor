@@ -1,5 +1,137 @@
 # Progress log
 
+## M1.5 — Auth, overspeed, snapshots (2026-09-23)
+
+### What was built
+
+- **FR-25 (Admin login)**: `users`/`user_sessions` tables, Argon2id
+  password hashing (`argon2-cffi`), session-cookie auth
+  (`POST/GET /api/auth/{login,logout,me}`), and
+  `backend/app/api/dependencies.py::get_current_user` as a reusable
+  dependency for gating individual endpoints. `scripts/create_admin.py`
+  is the only way to create an account — no signup endpoint, no default
+  account ships in the repo, and the script refuses a duplicate username.
+- **FR-16 (Snapshot capture)**: on an overspeed record, `worker.py` saves
+  the fully-annotated frame (bounding box, speed label, zone lines — the
+  frame an operator would actually see, not the bare detection frame)
+  via `backend/app/services/snapshot_service.py`, to
+  `SNAPSHOT_STORAGE_DIR` (env-configurable, defaults outside the repo and
+  outside the web root). A storage failure is caught and logged, never
+  blocks the speed record write. Served only through
+  `GET /api/speed-records/{id}/snapshot`, gated by `get_current_user`.
+- **FR-17 (Retention)**: a single-row `retention_settings` table,
+  editable via `GET/PUT /api/settings` and `frontend/settings.html`
+  (defaults 30 days for snapshots, 365 for speed records — "configured
+  values are surfaced in the admin UI, not buried in a config file," per
+  FR-17's acceptance). `scripts/run_retention_cleanup.py` does the actual
+  deletion; it does **not** self-schedule — an external cron entry is
+  still needed to run it periodically, and that entry is a deployment
+  step this repo can't itself provide.
+
+### Verification
+
+- 23 new unit/integration tests (auth service, snapshot service,
+  retention service, settings endpoint), all passing.
+- Manual, end-to-end, against a real running server: created a temporary
+  admin account, logged in through an actual browser, confirmed the nav
+  bar's auth status updated, opened an authenticated snapshot link and
+  saw the annotated frame (bounding box + `29.5 km/h` label) render
+  correctly, logged out and confirmed the same link now 401s. Ran a
+  camera with an artificially low speed limit to force 5 overspeed
+  events end-to-end and confirmed 5 snapshot files landed outside the
+  repo with no PII in their filenames. All test accounts, cameras, and
+  snapshot files were cleaned up afterward.
+
+### Known gaps
+
+- FR-26 (server-side authorization on every endpoint, operator vs.
+  supervisor roles) is explicitly M2. `get_current_user` only proves
+  *someone* is logged in; besides the snapshot endpoint, nothing else is
+  gated yet, and that's deliberate, not an oversight.
+
+## M1.4 — Live view + dashboard (2026-09-22)
+
+### What was built
+
+Two pre-existing bugs surfaced while building this milestone (neither
+introduced by M1.4's own work) and got fixed alongside it:
+
+1. `GET /api/cameras/stream` (FR-18, built in M1.1) had been unreachable
+   through a browser since M1.3's camera-CRUD work added
+   `GET /{camera_id}` to `cameras.router` and registered that router
+   *before* `streams.router` — Starlette matched `/stream` against the
+   int-typed path param first, failed int parsing, and returned a wrong
+   422 before `streams.router`'s own route ever got a chance. Fixed by
+   registering `streams.router` first in `main.py`.
+2. `GET /api/cameras/status` never included `camera_id`/`camera_name`, so
+   the Cameras page's "Running (Live)" badge comparison
+   (`activeWorker.camera_id === cam.id`) always compared `undefined` to a
+   number and silently failed. Fixed by threading `camera_id` through
+   `worker_manager.py`'s `camera_config` into `CVWorker.get_status()`.
+
+Then the actual milestone work:
+
+- `frontend/live.html` (FR-18): renders the annotated MJPEG stream for
+  whichever camera is currently running, plus a recent-detections panel
+  polling `GET /api/speed-records` on its own separate schedule (FR-19).
+- FR-20: `GET /api/speed-records` gained real filtering (`camera_id`,
+  `vehicle_class`, `overspeed_only`, `start_time`/`end_time`) and
+  pagination — it had been silently ignoring the `page`/`page_size`
+  fields its own response already claimed to support, always returning
+  the latest 50 rows regardless. Also fixed `frontend/records.html`,
+  which had never actually rendered anything: it called
+  `.forEach()`/`.length` on the API's `{items, total, ...}` response
+  object as if it were a bare array — a bug present since the M1.3
+  frontend was first written against an API shape that had already
+  changed in M1.2.
+- `tests/integration/test_fr19_data_channel.py`: opens the video stream,
+  reads one chunk, abandons the connection (same shape as a browser tab
+  closing), then confirms the worker doesn't error and frame/record
+  counts don't regress afterward.
+
+### Known gaps
+
+- PRD §20's FR-18 acceptance — "latency does not grow over 30 minutes" —
+  remains **unverified**. The test video clips finish in seconds, so
+  there's no way to run a genuine 30-minute session against them.
+  Deferred until M1.6 gives a real, continuous RTSP source, rather than
+  built against an artificial looped-video substitute.
+
+## M1.3 — Admin UI & Calibration Wizard (2026-09-22)
+
+### What was built
+
+- Repository cleanup (see the dedicated section below): removed three
+  stray tracked files, documented FR-18/overspeed/snapshot as
+  pre-existing M1.1 scope creep rather than M1.3 work.
+- `backend/app/services/frame_capture_service.py` + two new
+  `calibrations.py` endpoints (FR-05): capture and redisplay a reference
+  frame from a file-source camera (RTSP capture correctly rejected —
+  `vision/video/capture.py` is file-only until FR-24/M1.6).
+- `frontend/calibrate.html` + `frontend/js/calibrate.js` (FR-06/FR-08): a
+  5-step canvas wizard — capture frame, click the ground-plane
+  quadrilateral in the exact FAR-LEFT/FAR-RIGHT/NEAR-RIGHT/NEAR-LEFT
+  order `vision/calibration/homography.py` requires, click entry/exit
+  lines, enter real-world dimensions, submit. Replaces the previous
+  placeholder ("paste a raw JSON payload") modal, which was never
+  intended as the real UI.
+- `docs/calibration_guide.md`: a step-by-step guide with 10 real
+  screenshots from an actual run through the UI. This is what actually
+  satisfies PRD §20's M1.3 Definition of Done ("a person who has not seen
+  the code calibrates a camera in under 15 minutes using only
+  `docs/calibration_guide.md`") — the wizard alone didn't.
+
+### Verification
+
+- Full wizard flow run against a real captured frame from
+  `Video_DTNTF_2.mp4` in an actual browser (Playwright): captured the
+  frame, clicked all 8 points, got back a computed zone distance and a
+  near-zero reprojection error.
+- The demo camera used to generate the guide's screenshots was deleted
+  afterward — it does not establish a production calibration for the
+  real DTNTF camera. That's left for a person to do deliberately,
+  following the new guide.
+
 ## Repository cleanup and M1.4 scope-creep note (2026-09-22)
 
 ### What changed

@@ -62,6 +62,12 @@ DEFAULT_ZONE_TIMEOUT_FRAMES = 150
 # must be under this many pixels or the calibration is rejected.
 REPROJECTION_ERROR_THRESHOLD_PX = 2.0
 
+# FR-24: RTSP reconnect backoff ceiling. Real camera outages (power cycle,
+# network blip, brief congestion) commonly resolve within seconds to a
+# couple of minutes; capping the exponential backoff here keeps recovery
+# detection responsive without hammering a genuinely-down camera forever.
+RTSP_RECONNECT_BACKOFF_CEILING_SECONDS = 30.0
+
 # A track whose first-to-last ground-contact point displacement is below
 # this many pixels is treated as a parked/static object or flicker artefact,
 # not real traffic, and is excluded from speed estimation. Derived from the

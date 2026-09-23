@@ -103,22 +103,22 @@ the current 26.25m calibration — they must be re-run before being cited.
 
 Carried forward from M0.3, M0.4, M0.5, and M1.1 (`docs/progress.md` has
 full evidence for all four; `docs/accuracy_report.md` has the M0.5
-accuracy detail). None of these block M1.2, but keep them in mind wherever
-M1.2's persistence layer depends on track ID continuity, class labels, or
-trusts the DTNTF calibration's numbers as final:
+accuracy detail). Keep them in mind wherever new work depends on track ID
+continuity, class labels, or trusts the DTNTF calibration's numbers as
+final:
 
-- **`POST /api/cameras/start` doesn't return HTTP 409 for an uncalibrated
-  camera**, only for one that's already running — `CVWorker.start()`
-  swallows a `CalibrationError` into `status: "error"` on the worker
-  instead of raising, so `cameras.py` has nothing to catch (M1.1,
-  `docs/progress.md` M1.1 "Issues encountered"). FR-22's acceptance text
-  literally calls for 409 here. Relevant to M1.2 because persisting a
-  `processing_sessions` row for a run that never actually started
-  processing would misrepresent history — decide how (or whether) to
-  record these before wiring session persistence into `start_camera()`.
-- **The DTNTF calibration is tentative, back-solved, not physically
-  measured.** See `## Calibration debt` above — this is the single most
-  important carried-forward issue and has its own section for that reason.
+- ~~`POST /api/cameras/start` doesn't return HTTP 409 for an uncalibrated
+  camera`~~ — **RESOLVED in M1.2** (`cameras.py::start_camera` catches
+  `CalibrationError` and returns 409 with `reason: calibration_required`).
+  This item sat here, contradicting `docs/progress.md`'s own M1.2 section,
+  from M1.3 through M1.5 with nobody noticing — it had no regression test
+  until `tests/integration/test_start_uncalibrated_camera.py`, added
+  during the M1.6 documentation cleanup. Lesson: don't let a "known
+  issues" list outlive the fix.
+- **Calibration status**: see `## Calibration debt` above for the current,
+  correct state (physically measured, GPS validation still pending) — do
+  not describe it as "back-solved" or "tentative" anywhere else in this
+  document; that was true through M0.5 only.
 - **Motorcycle-class MAPE (13.07%) fails the 12% accuracy gate on its own**,
   even though the M0.5 overall/blended figure (9.45%) passes (n=3
   motorcycles, n=2 cars — both far too small to generalize from). Do not
