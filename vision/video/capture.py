@@ -62,6 +62,13 @@ class VideoFileCapture:
                 return
             yield frame
 
+    def read(self) -> np.ndarray | None:
+        """One frame, or None once the file has no more -- same interface
+        as RTSPCapture.read(), so CVWorker's processing loop can drive
+        either capture type without knowing which one it has."""
+        ok, frame = self._cap.read()
+        return frame if ok else None
+
     def release(self) -> None:
         self._cap.release()
 
@@ -138,17 +145,22 @@ class RTSPCapture:
         ok, frame = self._cap.read()
         return frame if ok else None
 
-    def reconnect_with_backoff(self) -> None:
-        """FR-24: release the dead connection, then retry forever,
-        sleeping 2**(attempt-1) seconds between attempts (capped at
-        backoff_ceiling_seconds). Never gives up on its own -- a real
-        outage can last arbitrarily long; the caller (CVWorker) decides
-        when to stop trying, e.g. on an explicit stop(). Logs each
-        attempt's number and the redacted host, never the URL.
+    def reconnect_with_backoff(self, stop_check: Callable[[], bool] = lambda: False) -> bool:
+        """FR-24: release the dead connection, then retry, sleeping
+        2**(attempt-1) seconds between attempts (capped at
+        backoff_ceiling_seconds). Retries forever on its own -- a real
+        outage can last arbitrarily long -- unless stop_check() returns
+        True, checked before each attempt and again after each sleep, so
+        a caller with its own shutdown signal (CVWorker.stop()) isn't
+        stuck waiting out a long backoff sleep.
+
+        Returns True once reconnected, False if stop_check() interrupted
+        it first. Logs each attempt's number and the redacted host, never
+        the URL.
         """
         self._cap.release()
         attempt = 0
-        while True:
+        while not stop_check():
             attempt += 1
             sleep_seconds = min(2 ** (attempt - 1), self.backoff_ceiling_seconds)
             logger.warning(
@@ -156,14 +168,17 @@ class RTSPCapture:
                 self.redacted_host, attempt, sleep_seconds,
             )
             self._sleep(sleep_seconds)
+            if stop_check():
+                return False
             self._cap = self._opener(self.rtsp_url)
             if self._cap.isOpened():
                 logger.info(
                     "RTSP stream at %s reconnected after %d attempt(s)",
                     self.redacted_host, attempt,
                 )
-                return
+                return True
             self._cap.release()
+        return False
 
     def release(self) -> None:
         self._cap.release()
