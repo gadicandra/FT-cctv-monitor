@@ -68,7 +68,7 @@ class WorkerManager:
             camera_config = {
                 "camera_id": camera.id,
                 "camera_name": camera.name,
-                "source_videos": [camera.source_url],
+                "source_type": camera.source_type,
                 "speed_limit_kmh": camera.speed_limit_kmh,
                 "direction_a_label": camera.direction_a_label,
                 "direction_b_label": camera.direction_b_label,
@@ -80,6 +80,11 @@ class WorkerManager:
                     "exit_line": calibration.exit_line,
                 }
             }
+            if camera.source_type == "rtsp":
+                camera_config["source_url"] = camera.source_url
+                camera_config["credential_ref"] = camera.credential_ref
+            else:
+                camera_config["source_videos"] = [camera.source_url]
 
             worker = CVWorker(camera_config)
             worker.start()  # Raises CalibrationError if FR-06 check fails

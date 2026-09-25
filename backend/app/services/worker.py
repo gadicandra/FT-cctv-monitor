@@ -25,12 +25,18 @@ from pathlib import Path
 import cv2
 
 from backend.app.services.frame_buffer import FrameBuffer
+from backend.app.services.rtsp_credential_service import CredentialResolutionError, resolve_rtsp_url
 from vision.calibration.homography import compute_homography, compute_zone_distance
-from vision.config import DEFAULT_INFERENCE_SIZE, REPROJECTION_ERROR_THRESHOLD_PX, TRACKING_TRAIL_LENGTH
+from vision.config import (
+    DEFAULT_INFERENCE_SIZE,
+    MAX_CONSECUTIVE_RTSP_READ_FAILURES,
+    REPROJECTION_ERROR_THRESHOLD_PX,
+    TRACKING_TRAIL_LENGTH,
+)
 from vision.speed.line_crossing import SpeedEstimator, SpeedRecord
 from vision.tracking.tracker import VehicleTracker
 from vision.video.annotate import annotate_tracking_frame, draw_fps_overlay, draw_speed_label, draw_zone_overlay
-from vision.video.capture import VideoFileCapture, VideoOpenError
+from vision.video.capture import RTSPCapture, RTSPConnectionError, VideoFileCapture, VideoOpenError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "yolo11n.pt"
@@ -70,7 +76,7 @@ class CVWorker:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
-        self._capture: VideoFileCapture | None = None
+        self._capture: VideoFileCapture | RTSPCapture | None = None
 
         self._frame_buffer = FrameBuffer()
         self._speed_records: list[SpeedRecord] = []
@@ -107,10 +113,9 @@ class CVWorker:
             geometry = self._load_calibration()
             self._zone_distance_m = geometry[3]
 
-            video_path = REPO_ROOT / self.camera_config["source_videos"][0]
             try:
-                self._capture = VideoFileCapture(video_path)
-            except (FileNotFoundError, VideoOpenError) as exc:
+                self._capture = self._open_capture()
+            except (FileNotFoundError, VideoOpenError, RTSPConnectionError, CredentialResolutionError) as exc:
                 self._status = "error"
                 self._error_message = str(exc)
                 return
@@ -174,6 +179,21 @@ class CVWorker:
         with self._lock:
             return self._zone_distance_m
 
+    def _open_capture(self) -> "VideoFileCapture | RTSPCapture":
+        """Open this camera's video source. Raises FileNotFoundError/
+        VideoOpenError (file) or RTSPConnectionError/CredentialResolutionError
+        (rtsp) on failure -- start() turns any of those into status "error"
+        rather than letting them propagate."""
+        source_type = self.camera_config.get("source_type", "file")
+        if source_type == "rtsp":
+            resolved_url = resolve_rtsp_url(
+                self.camera_config["source_url"], self.camera_config.get("credential_ref")
+            )
+            return RTSPCapture(resolved_url)
+
+        video_path = REPO_ROOT / self.camera_config["source_videos"][0]
+        return VideoFileCapture(video_path)
+
     def _load_calibration(self) -> tuple:
         """Same FR-06 reprojection check as scripts/run_speed.py's
         load_calibration() -- a worker must not silently process a camera
@@ -212,7 +232,12 @@ class CVWorker:
                 if self._capture is not None:
                     self._capture.release()
                     self._capture = None
-                if self._status == "running":
+                # Also covers stop() landing while an RTSP outage had
+                # status at "error" mid-reconnect -- that's a deliberate
+                # stop, not an unrecovered failure, and must not leave
+                # get_status() reporting "error" forever afterward.
+                stopped_during_rtsp_outage = self._status == "error" and self._stop_event.is_set()
+                if self._status == "running" or stopped_during_rtsp_outage:
                     self._status = "stopped"
             self._update_session_on_stop()
 
@@ -297,6 +322,7 @@ class CVWorker:
     def _process_loop(self, geometry: tuple) -> None:
         image_points, entry_line, exit_line, zone_distance_m = geometry
         capture = self._capture
+        is_rtsp = self.camera_config.get("source_type") == "rtsp"
         video_fps = capture.fps
 
         tracker = VehicleTracker(self.model_path, self.inference_size)
@@ -306,12 +332,46 @@ class CVWorker:
         completed_by_track_id: dict[int, SpeedRecord] = {}
         frame_durations: deque[float] = deque(maxlen=FPS_WINDOW)
         frame_index = 0
+        consecutive_read_failures = 0
 
-        for frame in capture.frames():
+        while True:
             if self._stop_event.is_set():
                 return
             frame_start = time.perf_counter()
 
+            frame = capture.read()
+            if frame is None:
+                if not is_rtsp:
+                    return  # local video file ran out of frames -- a normal end
+
+                consecutive_read_failures += 1
+                if consecutive_read_failures < MAX_CONSECUTIVE_RTSP_READ_FAILURES:
+                    continue  # likely one dropped network packet, not a real outage
+
+                # FR-24: the stream is genuinely down. Reconnect, resetting
+                # every piece of in-flight state -- track IDs from before
+                # the gap cannot be trusted after it, so a stale
+                # SpeedEstimator/tracker could otherwise emit a record
+                # that silently spans the outage.
+                with self._lock:
+                    self._status = "error"
+                    self._error_message = "RTSP stream lost; reconnecting"
+                reconnected = capture.reconnect_with_backoff(stop_check=self._stop_event.is_set)
+                if not reconnected:
+                    return  # stop() was called while waiting to reconnect
+
+                with self._lock:
+                    self._status = "running"
+                    self._error_message = None
+                video_fps = capture.fps
+                tracker = VehicleTracker(self.model_path, self.inference_size)
+                speed_estimator = SpeedEstimator(entry_line, exit_line, zone_distance_m, video_fps)
+                trails = {}
+                completed_by_track_id = {}
+                consecutive_read_failures = 0
+                continue
+
+            consecutive_read_failures = 0
             tracked_vehicles = tracker.track(frame)
             newly_completed_records: list[SpeedRecord] = []
             for vehicle in tracked_vehicles:
@@ -359,5 +419,3 @@ class CVWorker:
                 self._fps = processing_fps
 
             frame_index += 1
-        # Local video file ran out of frames: a normal end, not an error.
-        # _run()'s finally block sets status to "stopped" for this case.
