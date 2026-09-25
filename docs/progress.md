@@ -1,5 +1,59 @@
 # Progress log
 
+## Pilot-readiness auth pass (2026-09-25)
+
+The person confirmed the near-term goal is an internal single-camera
+pilot (not a broad commercial deployment yet), which changed the
+priority list: with the RTSP camera connected, the biggest real gap was
+that almost every admin endpoint had **no authentication at all** --
+FR-25's login system (M1.5) existed but was only wired into the snapshot
+endpoint. Anyone reaching the server could create/delete cameras, change
+calibrations, start/stop processing, or edit retention settings without
+logging in.
+
+### What was built
+
+- Every router except `auth.router` now declares
+  `dependencies=[Depends(get_current_user)]` -- `cameras.py`,
+  `streams.py`, `records.py`, `calibrations.py`, `settings.py`. Chosen
+  over annotating individual endpoints specifically because that's what
+  let `POST /api/cameras/test-connection` (M1.6, FR-02) ship without
+  anyone deciding to leave it open -- a router-level default can't be
+  silently skipped by a future endpoint the way a per-function annotation
+  can.
+- `backend/app/main.py`: CORS `allow_origins` is now `CORS_ALLOWED_ORIGINS`
+  (env var, empty by default) instead of `["*"]"`.
+- `frontend/js/auth-nav.js`: every protected page now redirects to
+  `/login.html?next=<path>` if the session check fails, instead of
+  rendering a page full of failed API calls. `login.html` honors `next`
+  (validated as a same-site relative path only, to avoid an open
+  redirect) and sends the person back where they were headed.
+- `tests/auth_helpers.py` (new): every integration test that drives the
+  API through `TestClient` needed a real login first. Centralized rather
+  than duplicated per file --
+  `create_test_user()`/`login(client)`/`delete_test_user()`.
+- `docs/pilot_deployment_guide.md` (new): reverse-proxy/HTTPS setup
+  (Caddy, with-a-real-hostname and internal-IP-only variants), the
+  environment variables an operator needs
+  (`DTNTF_RTSP_TOKEN`/`SNAPSHOT_STORAGE_DIR`/`CORS_ALLOWED_ORIGINS`),
+  first-run setup, and the retention cron entry. Also states plainly what
+  is *still* not pilot-ready (no GPS-validated accuracy numbers exist;
+  the RTSP camera has no real calibration yet; no login rate limiting) so
+  "pilot-ready" doesn't quietly drift into "production-ready" in anyone's
+  head.
+
+### Verification
+
+- Full suite: 98/98 pass (12 integration tests updated to log in first;
+  one test renamed -- `test_capture_rejects_rtsp_source` was already
+  stale from the M1.6 RTSP work earlier this session, since RTSP capture
+  is no longer rejected outright, just fails cleanly for an unreachable
+  source).
+- Manual, real browser: visited `/` logged out -> redirected to
+  `/login.html?next=%2F`; logged in -> redirected back to `/` with a
+  working Cameras page; clicked Logout -> redirected to `/login.html`
+  again. `GET /api/cameras` unauthenticated via curl -> 401.
+
 ## M1.6 — RTSP integration, real camera (2026-09-24 to 2026-09-25)
 
 ### Real connectivity established
