@@ -40,11 +40,21 @@
             errorEl.style.display = 'none';
             try {
                 await ApiClient.login(formData.get('username'), formData.get('password'));
-                window.location.href = '/';
+                window.location.href = safeNextUrl();
             } catch (e) {
                 errorEl.textContent = e.message || 'Login failed';
                 errorEl.style.display = 'block';
             }
+        }
+
+        function safeNextUrl() {
+            const next = new URLSearchParams(window.location.search).get('next');
+            // Only ever redirect to a same-site relative path -- a bare "/"
+            // starts an absolute URL to another host, so reject that too.
+            if (next && next.startsWith('/') && !next.startsWith('//')) {
+                return next;
+            }
+            return '/';
         }
     </script>
 </body>

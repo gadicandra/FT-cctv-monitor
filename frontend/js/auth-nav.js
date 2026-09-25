@@ -1,15 +1,25 @@
-// Shared nav auth-status widget (FR-25). Include after api.js on any page
-// that has <span id="authStatus"></span> in its navbar.
+// Shared nav auth-status widget + login guard (FR-25). Include after
+// api.js on any page that has <span id="authStatus"></span> in its
+// navbar -- every page except login.html, since every API endpoint
+// except /api/auth/* and /api/health now requires a session (M1.6 pilot
+// addendum).
 document.addEventListener('DOMContentLoaded', refreshAuthStatus);
 
 async function refreshAuthStatus() {
     const el = document.getElementById('authStatus');
-    if (!el) return;
     try {
-        const user = await ApiClient.getCurrentUser();
-        el.innerHTML = `${user.username} &middot; <a href="#" onclick="doLogout(event)">Logout</a>`;
+        await ApiClient.getCurrentUser().then((user) => {
+            if (el) {
+                el.innerHTML = `${user.username} &middot; <a href="#" onclick="doLogout(event)">Logout</a>`;
+            }
+        });
     } catch (e) {
-        el.innerHTML = '<a href="/login.html">Login</a>';
+        // Not logged in -- this page can't do anything useful without a
+        // session, so redirect instead of rendering a broken page full of
+        // failed API calls. `next` lets login.html send the person back
+        // to where they were headed.
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `/login.html?next=${next}`;
     }
 }
 
