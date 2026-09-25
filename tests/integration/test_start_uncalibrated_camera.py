@@ -10,11 +10,21 @@ import unittest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from tests.auth_helpers import create_test_user, delete_test_user, login
 
 
 class TestStartUncalibratedCamera(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.user_id = create_test_user()
+
+    @classmethod
+    def tearDownClass(cls):
+        delete_test_user(cls.user_id)
+
     def setUp(self):
         with TestClient(app) as client:
+            login(client)
             cam_resp = client.post("/api/cameras", json={
                 "name": "Test Uncalibrated Start Camera",
                 "source_type": "file",
@@ -28,10 +38,12 @@ class TestStartUncalibratedCamera(unittest.TestCase):
 
     def tearDown(self):
         with TestClient(app) as client:
+            login(client)
             client.delete(f"/api/cameras/{self.camera_id}")
 
     def test_start_without_calibration_returns_409(self):
         with TestClient(app) as client:
+            login(client)
             resp = client.post("/api/cameras/start", json={"camera_id": self.camera_id})
 
         self.assertEqual(resp.status_code, 409, resp.text)

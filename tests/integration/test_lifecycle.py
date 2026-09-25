@@ -13,6 +13,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from tests.auth_helpers import create_test_user, delete_test_user, login
 
 CONFIG_PATH = "configs/cameras/dtntf.json"
 CYCLE_COUNT = 20
@@ -38,11 +39,20 @@ def _warm_up(client: TestClient) -> None:
 
 
 class TestLifecycle(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.user_id = create_test_user()
+
+    @classmethod
+    def tearDownClass(cls):
+        delete_test_user(cls.user_id)
+
     def setUp(self):
         # We need a camera and calibration in the DB before testing start/stop
         with TestClient(app) as client:
             _warm_up(client)
-            
+            login(client)
+
             # 1. Create a Camera
             cam_resp = client.post("/api/cameras", json={
                 "name": "Test DTNTF",
@@ -74,6 +84,7 @@ class TestLifecycle(unittest.TestCase):
         # Soft-delete (FR-03) so the next test's setUp can reuse the same
         # camera name -- uniqueness is only enforced among non-deleted rows.
         with TestClient(app) as client:
+            login(client)
             client.delete(f"/api/cameras/{self.camera_id}")
 
     def test_20_start_stop_cycles_leak_no_threads_or_fds(self) -> None:
@@ -82,6 +93,7 @@ class TestLifecycle(unittest.TestCase):
             # lazily-created worker thread -- warming up setUp's client does
             # not warm up this one, since it is a separate portal instance.
             _warm_up(client)
+            login(client)
             baseline_threads = threading.active_count()
             baseline_fds = _open_fd_count()
 
@@ -160,6 +172,7 @@ class TestLifecycle(unittest.TestCase):
         is called. Must not crash or leave a zombie thread."""
         with TestClient(app) as client:
             _warm_up(client)
+            login(client)
             baseline_threads = threading.active_count()
 
             start_response = client.post("/api/cameras/start", json={"camera_id": self.camera_id})
@@ -186,6 +199,7 @@ class TestLifecycle(unittest.TestCase):
     def test_double_stop_is_idempotent(self) -> None:
         """Stopping when already stopped must return 200, not crash."""
         with TestClient(app) as client:
+            login(client)
             first_stop = client.post("/api/cameras/stop")
             self.assertEqual(first_stop.status_code, 200)
             self.assertEqual(first_stop.json(), {"status": "stopped"})

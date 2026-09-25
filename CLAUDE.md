@@ -36,6 +36,33 @@ resolution from every prior video, same story as the Video_DTNTF_4
 investigation above. Do not treat any speed number from it as real until
 someone calibrates it deliberately through the wizard.
 
+### M1.6 addendum: pilot-readiness auth (not a PRD milestone number)
+
+The person wants an internal single-camera pilot next, not a full
+commercial deployment. Scoped that down explicitly with them rather than
+assuming: **every API endpoint except `POST /api/auth/login` and
+`GET /api/health` now requires a logged-in session** -- this is FR-25
+applied broadly (every endpoint, one role: "logged in"), *not* FR-26
+(role-based authorization, still M2 -- there is still only one kind of
+account). Done via `dependencies=[Depends(get_current_user)]` at the
+router level (`cameras.py`, `streams.py`, `records.py`,
+`calibrations.py`, `settings.py`) rather than annotating every endpoint
+individually, specifically so a newly-added endpoint can't accidentally
+ship ungated the way `test-connection` almost did.
+
+Also: CORS no longer defaults to `allow_origins=["*"]`
+(`CORS_ALLOWED_ORIGINS` env var, empty by default -- fine for the normal
+same-origin-frontend case). `docs/pilot_deployment_guide.md` is new:
+reverse-proxy/HTTPS setup (Caddy, two options depending on whether a real
+hostname exists), the env vars an operator needs to set, first-run setup,
+and the retention cron entry -- plus an explicit list of what's still
+*not* done before calling this "production" (GPS-validated accuracy chief
+among them).
+
+All integration tests that hit the API now log in first via the new
+`tests/auth_helpers.py` (`create_test_user()`/`login()`/`delete_test_user()`)
+-- reuse that rather than reimplementing per-test login boilerplate.
+
 M1.5 (Auth, overspeed, snapshots) is done:
 - **FR-25 (Admin login)**: `users`/`user_sessions` tables, Argon2id
   password hashing (`argon2-cffi`), session-cookie auth

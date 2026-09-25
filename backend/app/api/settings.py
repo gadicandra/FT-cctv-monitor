@@ -4,11 +4,14 @@ admin UI, not buried in a config file."
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from backend.app.api.dependencies import get_current_user
 from backend.app.db.database import get_db
 from backend.app.schemas.settings import RetentionSettingsResponse, RetentionSettingsUpdate
 from backend.app.services import retention_service
 
-router = APIRouter(prefix="/api/settings", tags=["settings"])
+# Pilot-scope auth (M1.6 addendum): see cameras.py's router for the
+# reasoning -- retention configuration is not public.
+router = APIRouter(prefix="/api/settings", tags=["settings"], dependencies=[Depends(get_current_user)])
 
 
 @router.get("", response_model=RetentionSettingsResponse)

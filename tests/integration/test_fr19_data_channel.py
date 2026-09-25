@@ -14,6 +14,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from tests.auth_helpers import create_test_user, delete_test_user, login
 
 CONFIG_PATH = "configs/cameras/dtntf.json"
 SOURCE_URL = "datasets/videos/Video_DTNTF_2.mp4"
@@ -21,8 +22,17 @@ PROCESSING_WAIT_SECONDS = 5
 
 
 class TestFR19DataChannelIndependence(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.user_id = create_test_user()
+
+    @classmethod
+    def tearDownClass(cls):
+        delete_test_user(cls.user_id)
+
     def setUp(self):
         with TestClient(app) as client:
+            login(client)
             cam_resp = client.post("/api/cameras", json={
                 "name": "Test FR19 Data Channel",
                 "source_type": "file",
@@ -47,11 +57,13 @@ class TestFR19DataChannelIndependence(unittest.TestCase):
 
     def tearDown(self):
         with TestClient(app) as client:
+            login(client)
             client.post("/api/cameras/stop")
             client.delete(f"/api/cameras/{self.camera_id}")
 
     def test_data_keeps_arriving_after_video_stream_is_abandoned(self):
         with TestClient(app) as client:
+            login(client)
             start_resp = client.post("/api/cameras/start", json={"camera_id": self.camera_id})
             self.assertEqual(start_resp.status_code, 200, start_resp.text)
 

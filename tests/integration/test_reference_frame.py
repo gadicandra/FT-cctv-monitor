@@ -9,13 +9,23 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.services.frame_capture_service import get_reference_frame_path
+from tests.auth_helpers import create_test_user, delete_test_user, login
 
 SOURCE_URL = "datasets/videos/Video_DTNTF_2.mp4"
 
 
 class TestReferenceFrameCapture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.user_id = create_test_user()
+
+    @classmethod
+    def tearDownClass(cls):
+        delete_test_user(cls.user_id)
+
     def setUp(self):
         with TestClient(app) as client:
+            login(client)
             cam_resp = client.post("/api/cameras", json={
                 "name": "Test Reference Frame Camera",
                 "source_type": "file",
@@ -29,16 +39,19 @@ class TestReferenceFrameCapture(unittest.TestCase):
 
     def tearDown(self):
         with TestClient(app) as client:
+            login(client)
             client.delete(f"/api/cameras/{self.camera_id}")
         get_reference_frame_path(self.camera_id).unlink(missing_ok=True)
 
     def test_get_before_capture_is_404(self):
         with TestClient(app) as client:
+            login(client)
             resp = client.get(f"/api/cameras/{self.camera_id}/calibrations/reference-frame")
         self.assertEqual(resp.status_code, 404)
 
     def test_capture_then_redisplay(self):
         with TestClient(app) as client:
+            login(client)
             capture_resp = client.post(f"/api/cameras/{self.camera_id}/calibrations/reference-frame")
             self.assertEqual(capture_resp.status_code, 200, capture_resp.text)
             body = capture_resp.json()
@@ -54,8 +67,9 @@ class TestReferenceFrameCapture(unittest.TestCase):
             self.assertEqual(get_resp.headers["content-type"], "image/jpeg")
             self.assertGreater(len(get_resp.content), 0)
 
-    def test_capture_rejects_rtsp_source(self):
+    def test_capture_from_an_unreachable_rtsp_source_fails_cleanly(self):
         with TestClient(app) as client:
+            login(client)
             rtsp_cam_resp = client.post("/api/cameras", json={
                 "name": "Test Reference Frame RTSP Camera",
                 "source_type": "rtsp",
@@ -75,6 +89,7 @@ class TestReferenceFrameCapture(unittest.TestCase):
 
     def test_calibration_created_after_capture_links_reference_frame(self):
         with TestClient(app) as client:
+            login(client)
             capture_resp = client.post(f"/api/cameras/{self.camera_id}/calibrations/reference-frame")
             self.assertEqual(capture_resp.status_code, 200, capture_resp.text)
 
