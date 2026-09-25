@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.app.api.dependencies import get_worker_manager
+from backend.app.api.dependencies import get_current_user, get_worker_manager
 from backend.app.db.database import get_db
 from backend.app.db.models import Camera
 from backend.app.schemas.camera import CameraCreate, CameraResponse, CameraUpdate
@@ -28,7 +28,12 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 # CLAUDE.md's project conventions.
 ALLOWED_FILE_SOURCE_DIR = (REPO_ROOT / "datasets" / "videos").resolve()
 
-router = APIRouter(prefix="/api/cameras", tags=["cameras"])
+# Pilot-scope auth (M1.6 addendum): every camera endpoint requires a
+# logged-in session -- this is a surveillance/monitoring admin panel, not
+# a public dashboard. This is FR-25 applied broadly, not FR-26
+# (role-based authorization, still M2) -- there is only one role here,
+# "logged in," not distinct operator/supervisor permissions per endpoint.
+router = APIRouter(prefix="/api/cameras", tags=["cameras"], dependencies=[Depends(get_current_user)])
 
 
 def _source_host(source_type: str, source_url: str | None) -> str | None:

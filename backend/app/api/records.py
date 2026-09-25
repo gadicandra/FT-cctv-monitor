@@ -14,7 +14,9 @@ from backend.app.api.dependencies import get_current_user, get_worker_manager
 from backend.app.db.models import User
 from backend.app.services.worker_manager import WorkerManager
 
-router = APIRouter(prefix="/api", tags=["records"])
+# Pilot-scope auth (M1.6 addendum): see cameras.py's router for the
+# reasoning -- speed records are not public.
+router = APIRouter(prefix="/api", tags=["records"], dependencies=[Depends(get_current_user)])
 
 from sqlalchemy.orm import Session
 from backend.app.db.database import get_db

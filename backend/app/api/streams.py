@@ -10,12 +10,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from backend.app.api.dependencies import get_worker_manager
+from backend.app.api.dependencies import get_current_user, get_worker_manager
 from backend.app.services.worker_manager import WorkerManager
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/cameras", tags=["cameras"])
+# Pilot-scope auth (M1.6 addendum): the live feed is not public -- see
+# cameras.py's router for the same reasoning.
+router = APIRouter(prefix="/api/cameras", tags=["cameras"], dependencies=[Depends(get_current_user)])
 
 MJPEG_BOUNDARY = "frame"
 # 40ms poll interval (25Hz ceiling): within the 30-50ms band asked for, and
