@@ -68,6 +68,30 @@ class TestRedactedHost(unittest.TestCase):
 
 
 class TestReconnectWithBackoff(unittest.TestCase):
+    def test_returns_true_once_reconnected(self):
+        opener = _opener_sequence([True, False, True])
+        cap = RTSPCapture("rtsp://user:pass@10.2.10.70/stream1", opener=opener)
+        cap._sleep = lambda _seconds: None
+        cap._opener = opener
+
+        self.assertTrue(cap.reconnect_with_backoff())
+
+    def test_stop_check_interrupts_and_returns_false(self):
+        # Always-down opener -- if stop_check didn't interrupt it, this
+        # would loop forever.
+        opener = _opener_sequence([True, False])
+        cap = RTSPCapture("rtsp://user:pass@10.2.10.70/stream1", opener=opener)
+        cap._sleep = lambda _seconds: None
+        cap._opener = opener
+
+        attempts = {"count": 0}
+
+        def stop_after_two_attempts() -> bool:
+            attempts["count"] += 1
+            return attempts["count"] > 2
+
+        self.assertFalse(cap.reconnect_with_backoff(stop_check=stop_after_two_attempts))
+
     def test_retries_until_the_stream_is_open_again(self):
         opener = _opener_sequence([True, False, False, True])
         cap = RTSPCapture("rtsp://user:pass@10.2.10.70/stream1", opener=opener)

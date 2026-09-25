@@ -8,7 +8,33 @@ ask. Do not invent a requirement and do not silently pick an interpretation.
 
 ## Current milestone
 
-**M1.6 — RTSP integration (real camera).**
+**M1.6 — RTSP integration (real camera). Core FR-02/FR-24 mechanics are
+done; the camera itself still needs a real calibration before it's
+actually useful.**
+
+The person got a real RTSP URL for the DTNTF camera (UniFi Protect,
+campus-network-only) and confirmed connectivity. Built, in the agreed
+order, and verified live against that real camera (docs/progress.md's
+M1.6 section has the full detail, including an important finding: UniFi
+Protect's RTSPS does not send a distinguishable auth-failure signal, so a
+wrong credential is reported as `timeout`, not `auth_failed`):
+1. FR-05 reference-frame capture extended to RTSP sources.
+2. FR-02 test-connection endpoint (`ffprobe`-based, not `cv2` directly).
+3. FR-24 full `CVWorker` integration: unified read loop, reconnect with
+   backoff on stream loss, complete tracker/speed-estimator state reset
+   on recovery, `stop()` interruptible mid-reconnect.
+
+Live-smoked for 18+ seconds through the real camera (placeholder
+calibration, just to satisfy FR-06's check -- not a real calibration):
+clean run, ~30 FPS processing against the 24fps source, clean `stop()`.
+**Not verified**: the reconnect path against a real outage (only against
+mocks -- deliberately forcing the shared camera or this machine offline
+to test it live was judged too risky/disruptive).
+
+**This camera (1280x720) has no real calibration yet** -- distinct
+resolution from every prior video, same story as the Video_DTNTF_4
+investigation above. Do not treat any speed number from it as real until
+someone calibrates it deliberately through the wizard.
 
 M1.5 (Auth, overspeed, snapshots) is done:
 - **FR-25 (Admin login)**: `users`/`user_sessions` tables, Argon2id
@@ -29,32 +55,18 @@ M1.5 (Auth, overspeed, snapshots) is done:
   periodically; that cron entry itself is a deployment step, not code.
 - FR-15 (overspeed flagging) has existed since M1.1.
 
-M1.4's one open item is still open: **PRD §20's "latency does not grow
-over 30 minutes" remains unverified** — deferred here, to be checked once
-this milestone's real RTSP camera gives a genuinely continuous source
-(see the M1.4 note in `docs/progress.md` for why).
+M1.4's one open item can now actually be attempted: **PRD §20's "latency
+does not grow over 30 minutes"** was deferred pending a genuinely
+continuous source, which this camera now is — not yet done in this
+session, still open.
 
-In scope right now (PRD §20 M1.6 Definition of Done: "Unplug the camera's
-network cable: status goes `error`, process survives, recovery works, no
-credential appears in any log line."):
-- **FR-02 (Test camera connection)**: before saving an RTSP camera, open
-  the stream and grab one frame within 15s, returning `ok` (+ resolution/
-  FPS), `auth_failed`, `unreachable`, or `timeout` — never a generic error.
-- **FR-24 (RTSP resilience)**: `vision/video/capture.py` is file-only
-  today; add RTSP support with reconnect/backoff on stream loss, status
-  `error` during an outage, tracker state reset on recovery (track IDs
-  cannot be trusted across a gap), no partial speed record spanning the
-  outage.
-- Credential handling per PRD §15.1: RTSP credentials live in an
-  environment variable, the `cameras` row stores only `credential_ref`
-  (a lookup key), the worker resolves it at connection time, and no log
-  line ever prints a full RTSP URL.
-
-**Blocked on the person, not on code:** this milestone needs a real RTSP
-stream URL from the DTNTF camera's UniFi Protect controller (Settings →
-Advanced → RTSP on the camera, not the `/protect/timelapse/...` web link
-given earlier — that's a browser-only page, not a stream `cv2.VideoCapture`
-can open). Ask before writing RTSP-handling code against an unverified URL.
+Remaining in scope for M1.6:
+- **Real calibration for this camera**, done deliberately by a person
+  through the wizard (not by Claude — see above).
+- The FR-18 30-minute latency check, now unblocked.
+- Optionally: verifying the reconnect path against a real outage, if a
+  safe way to do that without disrupting the shared camera/network comes
+  up.
 
 **Explicitly out of scope. Do not implement these, even partially, even if it seems trivial or helpful:**
 - FR-26 (role-based authorization / operator vs supervisor roles) — M2.

@@ -68,6 +68,13 @@ REPROJECTION_ERROR_THRESHOLD_PX = 2.0
 # detection responsive without hammering a genuinely-down camera forever.
 RTSP_RECONNECT_BACKOFF_CEILING_SECONDS = 30.0
 
+# FR-24: a single failed RTSP read is often just one dropped network
+# packet, not the stream actually going down -- reconnecting (and
+# resetting tracker state) on every isolated miss would needlessly
+# destroy track continuity over ordinary network jitter. Only treat the
+# stream as lost after this many consecutive read failures.
+MAX_CONSECUTIVE_RTSP_READ_FAILURES = 10
+
 # A track whose first-to-last ground-contact point displacement is below
 # this many pixels is treated as a parked/static object or flicker artefact,
 # not real traffic, and is excluded from speed estimation. Derived from the

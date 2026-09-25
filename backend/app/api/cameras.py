@@ -15,6 +15,8 @@ from backend.app.api.dependencies import get_worker_manager
 from backend.app.db.database import get_db
 from backend.app.db.models import Camera
 from backend.app.schemas.camera import CameraCreate, CameraResponse, CameraUpdate
+from backend.app.schemas.connection_test import ConnectionTestRequest, ConnectionTestResponse
+from backend.app.services.connection_test_service import test_camera_connection
 from backend.app.services.worker import CalibrationError
 from backend.app.services.worker_manager import CameraAlreadyRunningError, WorkerManager
 
@@ -99,11 +101,19 @@ class StartCameraRequest(BaseModel):
     camera_id: int
 
 
-# NOTE: these literal-path routes (/start, /stop, /status) must stay
-# registered before the parameterized /{camera_id} routes below --
+# NOTE: these literal-path routes (/start, /stop, /status, /test-connection)
+# must stay registered before the parameterized /{camera_id} routes below --
 # FastAPI/Starlette matches routes in registration order, and "/status"
 # would otherwise be swallowed by GET /{camera_id} (camera_id="status"
 # fails int parsing -> a wrong 422 instead of running get_status()).
+@router.post("/test-connection", response_model=ConnectionTestResponse)
+def test_connection(body: ConnectionTestRequest) -> ConnectionTestResponse:
+    """FR-02: tried before a camera is saved -- takes the same fields a
+    CameraCreate would, but never touches the database."""
+    result = test_camera_connection(body.source_type, body.source_url, body.credential_ref)
+    return ConnectionTestResponse(**{k: v for k, v in result.items() if k in ConnectionTestResponse.model_fields})
+
+
 @router.post("/start")
 def start_camera(
     body: StartCameraRequest,

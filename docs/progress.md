@@ -1,5 +1,106 @@
 # Progress log
 
+## M1.6 — RTSP integration, real camera (2026-09-24 to 2026-09-25)
+
+### Real connectivity established
+
+The DTNTF camera's real RTSPS URL (UniFi Protect, `rtsps://10.2.10.70:7441/...`)
+was reachable only from the campus network/VPN -- confirmed by TCP
+connect + ICMP both failing from off-campus, then both succeeding once
+the person reconnected. `ffprobe` and this milestone's `RTSPCapture`
+(built ahead of time against mocks, M1.6 prep) both opened the real
+stream on the first real-camera attempt: h264, **1280x720, 24fps** --
+yet another resolution distinct from every file-based test video, so
+this camera will need its own fresh calibration before real speed
+numbers are meaningful (not done here, deliberately -- see the M1.6
+"Video_DTNTF_4" investigation above for why a person, not Claude, should
+click the calibration points).
+
+### What was built (in the agreed order: FR-05 support -> FR-02 -> FR-24)
+
+1. **RTSP reference-frame capture (FR-05)**: `frame_capture_service.py`
+   now branches on `source_type`, using the new `RTSPCapture` for `rtsp`
+   cameras instead of rejecting them outright. Verified against the real
+   camera through the actual `POST/GET .../calibrations/reference-frame`
+   endpoints -- captured a real 1280x720 JPEG, redisplayed it, confirmed
+   the token never appears in server logs.
+2. **Credential handling (PRD Section 15.1)**: `rtsp_credential_service.py`
+   -- a camera's `source_url` holds a `{credential}` placeholder (e.g.
+   `rtsps://10.2.10.70:7441/{credential}?enableSrtp`), `credential_ref`
+   names an environment variable holding the real secret, resolved only
+   in memory at connection time. Never stored, logged, or returned from
+   any endpoint with the secret filled in.
+3. **FR-02 (test camera connection)**: `connection_test_service.py`,
+   using `ffprobe` as a subprocess (not `cv2.VideoCapture` directly --
+   OpenCV's Python bindings don't expose FFmpeg's underlying error text,
+   and that text is what actually distinguishes failure reasons).
+   **Important finding, tested live against the real camera with a
+   deliberately wrong host and a deliberately wrong token**: UniFi
+   Protect's RTSPS does **not** send a standard RTSP 401 Unauthorized for
+   a bad credential -- it manifests as `IO error: Connection timed out`
+   at the TLS layer, byte-for-byte indistinguishable from a genuine
+   network timeout at this protocol layer. `auth_failed` classification
+   still exists in the code (for camera brands that do send a real 401),
+   but for UniFi Protect specifically, a wrong token will be reported as
+   `timeout`, not `auth_failed` -- a real limitation of what this
+   camera's protocol exposes, not a gap in the implementation. A clean
+   `unreachable` host (wrong IP) does classify correctly, tested live.
+4. **FR-24 (RTSP resilience), full worker integration**:
+   `CVWorker._process_loop` now drives a unified `capture.read()` loop
+   (added `.read()` to `VideoFileCapture` so both capture types share one
+   interface) instead of `VideoFileCapture.frames()`. A single failed
+   RTSP read is tolerated as likely network jitter (up to
+   `MAX_CONSECUTIVE_RTSP_READ_FAILURES`); past that, status goes
+   `"error"`, `RTSPCapture.reconnect_with_backoff()` is called (now
+   interruptible via a `stop_check` callback so `stop()` isn't stuck
+   waiting out a long backoff sleep), and on success every piece of
+   in-flight state is rebuilt from scratch -- new `VehicleTracker`, new
+   `SpeedEstimator`, cleared trails -- because track IDs from before a
+   gap cannot be trusted after it, and a stale `SpeedEstimator` could
+   otherwise silently emit a record spanning the outage. Found and fixed
+   a real bug while building this: `_run()`'s finally block only
+   auto-transitioned `"running"` to `"stopped"`, so a `stop()` landing
+   while status was `"error"` mid-outage left it stuck at `"error"`
+   forever -- fixed to also transition when the halt was a deliberate
+   stop (`stop_event.is_set()`), not an unrecovered failure.
+
+### Verification
+
+- Unit tests (mocked, no network): `RTSPCapture` connect/redact/backoff/
+  stop-interruption (9), credential resolution (4), the RTSP branch of
+  `capture_reference_frame` (4), `connection_test_service`'s
+  classification for every documented failure text including the UniFi
+  timeout-vs-auth-failed case (10), and the worker's stop-during-outage
+  status fix (2) -- 29 new tests, all passing alongside the existing 76.
+- **Live smoke test against the real camera** (`CVWorker` driven directly,
+  bypassing the DB, with placeholder calibration values -- not a real
+  calibration, just enough to satisfy FR-06's reprojection check so the
+  pipeline would run): 18+ seconds of continuous real RTSP video through
+  the full detect -> track -> speed-estimate -> annotate -> frame-buffer
+  pipeline, processing FPS climbing to ~30-32 against the 24fps source
+  (comfortably real-time), 409 frames processed, one speed record
+  produced (proving the whole chain fires, not a meaningful speed number
+  -- the calibration was a placeholder), `stop()` returning in 0.02s with
+  a clean final status.
+
+### Known gaps
+
+- **The reconnect-after-a-real-outage path is not verified against the
+  real camera** -- only against mocks. Deliberately forcing the shared
+  campus camera or this machine's own network offline to test it live
+  was judged too disruptive/risky to attempt. The backoff/retry mechanism
+  itself (`RTSPCapture.reconnect_with_backoff`) is unit-tested including
+  interruption by `stop()`; what's unverified is only the "does a real
+  UniFi Protect camera's stream actually come back the way ffprobe/OpenCV
+  expect after a real drop" question.
+- **This camera has no real calibration yet** -- 1280x720 is a new
+  resolution, distinct from every prior video. Speed estimation from this
+  camera isn't meaningful until someone calibrates it for real through
+  the wizard.
+- PRD's FR-18 "latency does not grow over 30 minutes" (carried over from
+  M1.4) could now actually be tested against this genuinely continuous
+  source -- not done yet in this session.
+
 ## M1.5 — Auth, overspeed, snapshots (2026-09-23)
 
 ### What was built
