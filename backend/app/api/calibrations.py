@@ -28,7 +28,9 @@ def capture_camera_reference_frame(camera_id: int, db: Session = Depends(get_db)
     """FR-05: grab a still frame from the camera's source for the calibration canvas."""
     camera = _get_camera_or_404(camera_id, db)
     try:
-        _, width, height = capture_reference_frame(camera.id, camera.source_type, camera.source_url)
+        _, width, height = capture_reference_frame(
+            camera.id, camera.source_type, camera.source_url, camera.credential_ref
+        )
     except FrameCaptureError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
