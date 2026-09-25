@@ -8,17 +8,27 @@ from backend.app.api.dependencies import get_current_user
 from backend.app.db.database import get_db
 from backend.app.db.models import User
 from backend.app.schemas.auth import LoginRequest, UserResponse
-from backend.app.services import auth_service
+from backend.app.services import auth_service, rate_limit_service
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/login", response_model=UserResponse)
 def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)):
+    retry_after = rate_limit_service.check_rate_limit(body.username)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many failed login attempts. Try again in {int(retry_after)}s.",
+            headers={"Retry-After": str(int(retry_after))},
+        )
+
     user = auth_service.authenticate_user(db, body.username, body.password)
     if user is None:
+        rate_limit_service.record_failed_attempt(body.username)
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
+    rate_limit_service.reset_attempts(body.username)
     session = auth_service.create_session(db, user)
     response.set_cookie(
         key=auth_service.SESSION_COOKIE_NAME,

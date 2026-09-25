@@ -18,6 +18,13 @@ Done, as of this guide:
 - CORS no longer defaults to `allow_origins=["*"]`.
 - RTSP credentials never touch the database or logs (`credential_ref` +
   an environment variable — Section 3 below).
+- `/api/auth/login` is rate-limited (PRD Section 15.2): 5 failed attempts
+  against a given username within 5 minutes locks that username out
+  (HTTP 429 with `Retry-After`) until the window passes or a correct
+  login resets it. In-memory, per-process — resets on restart, which is
+  fine at this pilot's scale (see
+  `backend/app/services/rate_limit_service.py`'s docstring for why it's
+  keyed by username rather than by IP).
 
 Still **not** done, and genuinely blocking before you'd call this
 "production" rather than "pilot":
@@ -30,7 +37,6 @@ Still **not** done, and genuinely blocking before you'd call this
   from every prior video) — see `docs/progress.md`'s M1.6 section.
   Calibrate it through the wizard (`docs/calibration_guide.md`) before
   expecting real speed numbers from it.
-- No rate limiting on `/api/auth/login` (PRD Section 15.2).
 - Retention cleanup (`scripts/run_retention_cleanup.py`) needs the cron
   entry in Section 5 below — it does nothing on its own.
 

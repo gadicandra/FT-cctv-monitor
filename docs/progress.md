@@ -1,5 +1,26 @@
 # Progress log
 
+## Login rate limiting (2026-09-25)
+
+PRD Section 15.2: "Rate-limit the login endpoint" -- the one remaining
+item from the pilot-readiness auth pass below that was pure code (the
+other two open items, GPS-validated accuracy and this camera's real
+calibration, both need the person's physical presence, not more code).
+
+`backend/app/services/rate_limit_service.py`: in-memory, per-process,
+keyed by the attempted username rather than by IP -- the app sits behind
+a reverse proxy (`docs/pilot_deployment_guide.md`), so the IP Starlette
+would see is the proxy's, not the real client's, unless
+`X-Forwarded-For` is trusted (its own spoofing risk). 5 failed attempts
+against a username within 5 minutes locks it out (429 + `Retry-After`)
+until the window passes or a correct login resets the counter.
+
+Verified both with 7 new tests (5 unit against the service directly, 2
+integration through the real `/api/auth/login` endpoint) and manually
+against a real running server: 5 wrong passwords in a row each got 401,
+the 6th got `429 {"detail":"Too many failed login attempts. Try again in
+299s."}`. Full suite: 105/105 pass.
+
 ## Pilot-readiness auth pass (2026-09-25)
 
 The person confirmed the near-term goal is an internal single-camera
