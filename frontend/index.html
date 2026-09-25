@@ -65,7 +65,17 @@
                 </div>
                 <div class="form-group">
                     <label>Source URL / File Path</label>
-                    <input type="text" name="source_url" class="form-control" required placeholder="e.g. datasets/videos/Video_DTNTF_2.mp4">
+                    <input type="text" name="source_url" class="form-control" required placeholder="File: datasets/videos/Video_DTNTF_2.mp4  --  RTSP: rtsps://host:port/{credential}?enableSrtp">
+                    <p class="subtitle" style="margin:0.4rem 0 0; font-size:0.8rem;">
+                        For RTSP, use <code>{credential}</code> as a placeholder where the secret token goes -- never paste the real token here.
+                    </p>
+                </div>
+                <div class="form-group">
+                    <label>Credential Ref <span style="color:var(--text-muted); font-weight:400;">(RTSP only)</span></label>
+                    <input type="text" name="credential_ref" class="form-control" placeholder="e.g. DTNTF_RTSP_TOKEN">
+                    <p class="subtitle" style="margin:0.4rem 0 0; font-size:0.8rem;">
+                        Name of the environment variable on the server that holds the real RTSP credential. Leave blank for a file source.
+                    </p>
                 </div>
                 <div class="grid-2">
                     <div class="form-group">

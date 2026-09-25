@@ -113,6 +113,7 @@ async function submitAddCamera(event) {
         location: formData.get('location'),
         source_type: formData.get('source_type'),
         source_url: formData.get('source_url'),
+        credential_ref: formData.get('credential_ref') || null,
         speed_limit_kmh: parseInt(formData.get('speed_limit_kmh')),
         direction_a_label: formData.get('direction_a'),
         direction_b_label: formData.get('direction_b'),
