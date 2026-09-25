@@ -5,6 +5,7 @@ routers via app.state + a dependency (backend/app/api/cameras.py) --
 routers never construct their own WorkerManager or reach past it into
 vision/.
 """
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -12,6 +13,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.api import auth, cameras, records, settings, streams, calibrations
 from backend.app.services.worker_manager import WorkerManager
+
+# PRD Section 15.2: CORS must be scoped down before any real deployment --
+# the frontend is served from this same FastAPI app (StaticFiles mount
+# below), so same-origin requests work with an empty allowlist; this only
+# matters for a separately-hosted frontend or dev tooling hitting the API
+# from another origin. Comma-separated, e.g.
+# "https://dtntf-pilot.example.edu". Empty (the default) allows no
+# cross-origin access at all.
+CORS_ALLOWED_ORIGINS = [
+    origin.strip() for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
+]
 
 
 @asynccontextmanager
@@ -23,12 +35,10 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Smart CCTV Speed Monitor", version="0.1.0", lifespan=lifespan)
 
-    # M1 development only: every origin allowed, no credentials. Must be
-    # scoped down before any real deployment -- see PRD Section 15.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
+        allow_origins=CORS_ALLOWED_ORIGINS,
+        allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
