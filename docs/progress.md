@@ -1,5 +1,136 @@
 # Progress log
 
+## Admin UI redesign + speed-limit quick-edit (2026-09-30)
+
+The person asked for the Admin UI to look less templated/AI-generated,
+using two reference screenshots (`reference UI/Gambar 1.webp`,
+`Gambar 2.webp` -- a dark ops-dashboard style) and an explicit palette
+constraint: black, white, yellow, and dark navy blue only. Also two
+mandatory features (fullscreen, dark/light mode) and a layout change
+(left sidebar instead of top navbar, hamburger drawer on mobile), driven
+by follow-up feedback after the first pass.
+
+### What changed
+
+- **Palette**: `frontend/css/style.css` tokens rewritten to exactly 4
+  colors (`--bg`/`--text` for black/white, `--accent` for yellow,
+  `--navy` for dark navy blue) with a light-mode override block. No
+  green/red semantic colors -- "OK/running" uses navy (calm, confident),
+  "needs attention" uses an outlined yellow badge, "overspeed/error" uses
+  a solid yellow badge (severity communicated by fill weight, not an
+  extra hue).
+- **Typography**: IBM Plex Sans (UI copy) + IBM Plex Mono (all numeric
+  data -- speeds, track IDs, pixel coordinates, timestamps), chosen for a
+  data-dense technical tool rather than a marketing page.
+- **Dark/light theme toggle**: icon button in the sidebar footer (moon
+  icon shown in dark mode = click switches to light, and vice versa).
+  Initial theme resolved from `localStorage`, falling back to
+  `prefers-color-scheme`, set by an inline `<head>` script on every page
+  so there's no flash of the wrong theme on load.
+- **Fullscreen** (Live View + Calibrate video panels): NOT implemented
+  via the Fullscreen API alone -- `requestFullscreen()` doesn't work on a
+  plain `<div>` in every browser (notably iOS Safari has no support for
+  it outside `<video>` elements), so the first pass using only that API
+  didn't visibly do anything for the person. Fixed by toggling a plain
+  `.is-fullscreen` CSS class on the toolbar+panel wrapper (`position:
+  fixed; inset:0`), which is what actually guarantees the "fill the
+  screen" result everywhere; the real Fullscreen API is still attempted
+  as a bonus (hides browser chrome on browsers that support it) but the
+  visible behaviour no longer depends on it.
+- **Layout: left sidebar, not a top navbar** -- `.app-shell` (flex: fixed
+  232px `.sidebar` + `.main-content`) replaces the old sticky top
+  `.navbar` on every page. Below 860px, the sidebar becomes an off-canvas
+  drawer (`transform: translateX(-100%)`, slid in via a `.open` class)
+  triggered by a hamburger button in a slim mobile top bar, with a
+  tap-to-close backdrop -- replacing the first pass's horizontal-scrolling
+  mobile nav, which the person specifically didn't want.
+- **Speed-limit quick-edit**: `PUT /api/cameras/{id}` already accepted
+  `speed_limit_kmh` (FR-01/FR-03 validation, 5-150 km/h) -- only the UI
+  control was missing. Added a pencil-icon button next to the speed limit
+  on each camera card (Cameras page) opening a small modal, and
+  `ApiClient.updateCamera()` in `frontend/js/api.js`.
+- New shared `frontend/js/ui.js`: theme toggle, sidebar drawer open/close
+  (backdrop click and Escape both close it), and the fullscreen toggle
+  described above.
+
+### Verification
+
+Checked in a real browser (Playwright) after each pass: login, Cameras
+(light and dark), Calibrate (including a real captured 1280x720 DTNTF
+reference frame), Live View, Speed Records, Settings, at both a 1600px
+desktop width and a 390px mobile width. Fullscreen toggle confirmed
+actually filling the viewport with the toolbar's "Exit fullscreen"
+button still reachable. Sidebar drawer confirmed open/close on mobile.
+Speed-limit edit confirmed against the running server via a direct
+authenticated `PUT /api/cameras/305` (not just the UI click, because a
+long-lived test browser's HTTP cache served a stale `api.js` mid-session
+and masked the real result until confirmed independently): `40 -> 35 ->
+40`, calibration left untouched (only `source_url` changes invalidate
+it).
+
+No backend Python files changed in this pass (`updateCamera` calls an
+endpoint that already existed) -- the existing 105-test suite was not
+re-run since nothing it covers changed.
+
+## DTNTF live camera calibration + calibration wizard bug fixes (2026-09-30)
+
+Continuation of M1.6: the live RTSP camera (id 305, 1280x720) got a real
+calibration, replacing the placeholder used for the earlier live smoke
+test. Also used `Video_DTNTF_4.mp4` (3840x2160, 24fps -- the same
+physical DTNTF site as `configs/cameras/dtntf.json`, but a different
+export/resolution) as a controlled cross-check with known motorcycle
+speedometer speeds.
+
+### Video_DTNTF_4.mp4 -- tentative, single-point back-solved calibration
+
+Re-clicked calibration points at this clip's native 3840x2160 resolution
+(FR-06: calibration is only valid at the resolution it was created at).
+Assuming the physically-measured `world_height_m=26.25` from
+`dtntf.json` would carry over unchanged (same physical camera, "just" a
+different export) turned out to be **wrong**: it put a motorcycle pass
+with a known ~32 km/h speedometer reading at 47.9 km/h, ~50% over. Most
+likely cause: this 4K export has a different field of view/crop than the
+substream the 26.25m measurement was taken against, so "same physical
+site" did not mean "same `world_height_m`" for this clip. Back-solved
+`world_height_m=17.5379` from that one known-speed pass instead --
+`configs/cameras/dtntf4.json`, explicitly labeled **TENTATIVE, n=1**,
+same lower-confidence caveats as the original M0.5 DTNTF back-solve.
+
+### Two real bugs found and fixed while calibrating the live camera
+
+1. **Calibration wizard's World width/height labels were ambiguous.**
+   The World width label ("far/near edge (P1-P2 / P4-P3)") reads as if
+   it wants the distance *from* P1-P2 *to* P4-P3 -- it actually wants the
+   length of *each* of those edges (equal, by construction). Caused a
+   real mis-entry: 26.25m (the genuine P1-P2-to-P4-P3 distance) typed
+   into World width instead of World height, giving `zone_distance_m =
+   3.57m` instead of the expected ~14.7m. `frontend/calibrate.html`'s
+   labels now say explicitly which measurement each field wants.
+2. **`camera.status` never became `"calibrated"`.** `create_calibration`
+   computed and stored the homography/zone-distance but never touched the
+   camera's own status field, so a camera with a valid active calibration
+   kept showing `"unconfigured"`. Fixed to bump `unconfigured`/`error` ->
+   `calibrated` on a successful save (never downgrades a `running`/
+   `degraded` camera).
+
+### Result
+
+After both fixes, the live camera calibrated correctly:
+`world_width_m=6.0, world_height_m=26.25` (matching the physically
+measured DTNTF site values), `zone_distance_m=14.35m` (~2.4% from the
+14.7m on-site measurement -- normal re-click precision, not a scale
+error), reprojection error effectively 0px, camera status correctly
+`"calibrated"`. The person ran it live and judged the resulting speeds
+reasonable.
+
+### Verification
+
+Full suite: 105/105 pass after the `camera.status` fix. Manually
+verified end-to-end against the real running server and the
+real RTSP camera: wizard save -> `zone_distance_m` sanity-checked against
+the on-site measurement -> camera status flips to `calibrated` -> Live
+View streams it.
+
 ## Login rate limiting (2026-09-25)
 
 PRD Section 15.2: "Rate-limit the login endpoint" -- the one remaining

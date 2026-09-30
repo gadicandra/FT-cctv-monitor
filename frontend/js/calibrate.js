@@ -38,6 +38,7 @@ async function loadCamera() {
     try {
         const cam = await ApiClient.getCamera(cameraId);
         document.getElementById('cameraSubtitle').textContent = `${cam.name} -- ${cam.location || 'no location'}`;
+        document.getElementById('cameraName').textContent = cam.name;
     } catch (e) {
         document.getElementById('cameraSubtitle').textContent = `Camera #${cameraId}`;
     }
@@ -197,9 +198,9 @@ function redraw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(refImage, 0, 0);
 
-    drawPolyline(quadPoints, quadPoints.length === 4, '#6366f1', QUAD_LABELS);
-    drawPolyline(entryPoints, false, '#10b981', ['Entry', '']);
-    drawPolyline(exitPoints, false, '#ef4444', ['Exit', '']);
+    drawPolyline(quadPoints, quadPoints.length === 4, '#f5c518', QUAD_LABELS);
+    drawPolyline(entryPoints, false, '#4a7dc4', ['Entry', '']);
+    drawPolyline(exitPoints, false, '#ffffff', ['Exit', '']);
 }
 
 function drawPolyline(points, close, color, labels) {

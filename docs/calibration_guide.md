@@ -4,6 +4,15 @@ This guide walks through calibrating a camera in the Smart CCTV Admin UI.
 No coding knowledge is required — everything below is done by clicking in
 the browser. Budget about 10–15 minutes per camera.
 
+> **Note (2026-09-30):** the screenshots below show the Admin UI's older
+> visual theme (top navbar, glassmorphism cards). The UI was redesigned
+> since (left sidebar navigation with a mobile hamburger drawer, a
+> black/white/yellow/navy color system, dark/light mode, a Fullscreen
+> button on the calibration canvas) — see `docs/progress.md` for that
+> work. The wizard's steps, fields, and workflow described here are
+> unchanged; only the chrome around them looks different now. Screenshots
+> have not been re-captured.
+
 ## What calibration actually does
 
 The camera sees a road in pixels. Speed estimation needs real-world

@@ -10,7 +10,7 @@ async function refreshAuthStatus() {
     try {
         await ApiClient.getCurrentUser().then((user) => {
             if (el) {
-                el.innerHTML = `${user.username} &middot; <a href="#" onclick="doLogout(event)">Logout</a>`;
+                el.innerHTML = `<span>${user.username}</span><a href="#" onclick="doLogout(event)">Log out</a>`;
             }
         });
     } catch (e) {

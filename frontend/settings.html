@@ -3,34 +3,55 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart CCTV - Settings</title>
+    <title>Smart CCTV — Settings</title>
     <link rel="stylesheet" href="/css/style.css">
+    <script>(function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
-    <div class="bg-glow"></div>
-
-    <nav class="navbar">
-        <div class="nav-brand">SmartCCTV</div>
-        <div class="nav-links">
-            <a href="/">Cameras</a>
-            <a href="/live.html">Live View</a>
-            <a href="/records.html">Speed Records</a>
-            <a href="/settings.html" class="active">Settings</a>
-            <span id="authStatus" style="font-size:0.85rem; color:var(--text-muted);"></span>
-        </div>
-    </nav>
-
-    <div class="container">
-        <div style="margin-bottom: 2rem;">
-            <h1 class="page-title">Settings</h1>
-            <p class="subtitle">Data retention (FR-17)</p>
+    <div class="app-shell">
+        <div class="mobile-topbar">
+            <button class="hamburger-btn" onclick="openSidebar()" aria-label="Open menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            </button>
+            <div class="nav-brand">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+                Smart CCTV
+            </div>
         </div>
 
-        <div class="glass-card" style="max-width:500px;">
-            <p class="subtitle" style="margin-bottom:1.5rem;">
+        <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+        <aside class="sidebar" id="sidebar">
+            <div class="nav-brand">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+                Smart CCTV
+            </div>
+            <nav class="nav-links">
+                <a href="/">Cameras</a>
+                <a href="/live.html">Live View</a>
+                <a href="/records.html">Speed Records</a>
+                <a href="/settings.html" class="active">Settings</a>
+            </nav>
+            <div class="sidebar-footer">
+                <span id="authStatus" class="nav-auth"></span>
+                <button class="icon-btn theme-toggle" title="Toggle theme" aria-label="Toggle dark/light theme"></button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+        <div class="container">
+        <div class="page-header">
+            <div>
+                <h1 class="page-title">Settings</h1>
+                <p class="subtitle">Data retention</p>
+            </div>
+        </div>
+
+        <div class="card" style="max-width:480px;">
+            <p class="subtitle" style="margin-bottom:1.25rem;">
                 A scheduled job (<code>scripts/run_retention_cleanup.py</code>) deletes
                 snapshot files and speed records older than these periods. It does not
-                run itself -- it must be scheduled externally (e.g. a daily cron job).
+                run itself — it must be scheduled externally (e.g. a daily cron job).
             </p>
             <form id="retentionForm" onsubmit="submitSettings(event)">
                 <div class="form-group">
@@ -41,14 +62,17 @@
                     <label>Speed record retention (days)</label>
                     <input type="number" name="speed_record_retention_days" class="form-control" min="1" required>
                 </div>
-                <p id="saveMessage" class="result-ok" style="display:none; margin-bottom:1rem; font-size:0.9rem;"></p>
+                <p id="saveMessage" class="result-ok" style="display:none; margin-bottom:1rem; font-size:0.875rem;"></p>
                 <button type="submit" class="btn btn-primary">Save</button>
             </form>
         </div>
+        </div>
+        </main>
     </div>
 
     <script src="/js/api.js"></script>
     <script src="/js/auth-nav.js"></script>
+    <script src="/js/ui.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', loadSettings);
 
@@ -71,7 +95,7 @@
                     snapshot_retention_days: parseInt(formData.get('snapshot_retention_days')),
                     speed_record_retention_days: parseInt(formData.get('speed_record_retention_days')),
                 });
-                messageEl.style.color = 'var(--success)';
+                messageEl.style.color = 'var(--ok)';
                 messageEl.textContent = 'Saved.';
                 messageEl.style.display = 'block';
             } catch (e) {

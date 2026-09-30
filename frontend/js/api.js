@@ -51,6 +51,13 @@ class ApiClient {
             body: JSON.stringify(cameraData),
         });
     }
+
+    static async updateCamera(cameraId, cameraData) {
+        return this.request(`/cameras/${cameraId}`, {
+            method: 'PUT',
+            body: JSON.stringify(cameraData),
+        });
+    }
     
     static async createCalibration(cameraId, calibrationData) {
         return this.request(`/cameras/${cameraId}/calibrations`, {

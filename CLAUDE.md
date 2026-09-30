@@ -9,8 +9,10 @@ ask. Do not invent a requirement and do not silently pick an interpretation.
 ## Current milestone
 
 **M1.6 — RTSP integration (real camera). Core FR-02/FR-24 mechanics are
-done; the camera itself still needs a real calibration before it's
-actually useful.**
+done, and the camera now has a real, physically-measured calibration
+(done by the person through the wizard, 2026-09-30) -- GPS-validated
+accuracy is still the open item, same as the file-based DTNTF
+calibration (see "Calibration debt" below).**
 
 The person got a real RTSP URL for the DTNTF camera (UniFi Protect,
 campus-network-only) and confirmed connectivity. Built, in the agreed
@@ -31,10 +33,18 @@ clean run, ~30 FPS processing against the 24fps source, clean `stop()`.
 mocks -- deliberately forcing the shared camera or this machine offline
 to test it live was judged too risky/disruptive).
 
-**This camera (1280x720) has no real calibration yet** -- distinct
-resolution from every prior video, same story as the Video_DTNTF_4
-investigation above. Do not treat any speed number from it as real until
-someone calibrates it deliberately through the wizard.
+**This camera (1280x720) now has a real calibration**, done by the person
+through the wizard on 2026-09-30 (world_width_m=6.0, world_height_m=26.25
+-- the same physically-measured values as the file-based DTNTF
+calibration, re-clicked at this camera's own 1280x720 resolution).
+`zone_distance_m` came out to ~14.35m, close to the 14.7m entry-exit
+distance measured on-site (~2.4% off, consistent with normal re-click
+precision). The person watched it run live and judged the speeds
+reasonable. Two real bugs were found and fixed while doing this --
+see "Known issues" below (calibration wizard's width/height labels were
+swapped-in-practice-confusing; a saved calibration didn't flip the
+camera's status to "calibrated"). Still not GPS-validated -- see
+"Calibration debt".
 
 ### M1.6 addendum: pilot-readiness auth (not a PRD milestone number)
 
@@ -88,12 +98,22 @@ continuous source, which this camera now is — not yet done in this
 session, still open.
 
 Remaining in scope for M1.6:
-- **Real calibration for this camera**, done deliberately by a person
-  through the wizard (not by Claude — see above).
+- ~~Real calibration for this camera, done deliberately by a person
+  through the wizard (not by Claude)~~ -- **DONE** 2026-09-30 (see above).
 - The FR-18 30-minute latency check, now unblocked.
 - Optionally: verifying the reconnect path against a real outage, if a
   safe way to do that without disrupting the shared camera/network comes
   up.
+
+Also done this session, not previously planned: an Admin UI visual
+redesign (left sidebar nav with a mobile hamburger drawer, replacing the
+old top navbar; a strict black/white/yellow/dark-navy-blue color system
+replacing the earlier ad-hoc palette; dark/light theme toggle; a
+Fullscreen control on the Live View and Calibrate video panels, done via
+a CSS class rather than the Fullscreen API alone because that API doesn't
+work on a plain `<div>` in every browser); and a speed-limit quick-edit
+on the Cameras page (`PUT /api/cameras/{id}` already supported this --
+the UI control was the only thing missing). See `docs/progress.md`.
 
 **Explicitly out of scope. Do not implement these, even partially, even if it seems trivial or helpful:**
 - FR-26 (role-based authorization / operator vs supervisor roles) — M2.
@@ -139,6 +159,23 @@ old back-solved calibration (12.7105m) and are **no longer valid** under
 the current 26.25m calibration — they must be re-run before being cited.
 
 ## Known issues
+
+- ~~Calibration wizard's "World width"/"World height" labels read as
+  ambiguous~~ -- **FIXED** 2026-09-30. The old label ("far/near edge
+  (P1-P2 / P4-P3)") for World width could be misread as "the distance
+  from P1-P2 to P4-P3" (which is actually World height) rather than its
+  correct meaning ("the length of edge P1-P2, which equals the length of
+  edge P4-P3"). This caused a real mis-calibration while calibrating the
+  live RTSP camera (26.25m typed into the wrong field, producing a
+  homography with width/height transposed) -- caught only because the
+  computed zone distance (3.57m) didn't match the physically known
+  ~14.7m. Labels in `frontend/calibrate.html` now spell out which
+  measurement each field wants.
+- ~~Saving a valid calibration didn't update the camera's status~~ --
+  **FIXED** 2026-09-30. `backend/app/api/calibrations.py::create_calibration`
+  computed and stored the homography/zone-distance but never touched
+  `camera.status`, so a camera with a fresh, valid, active calibration
+  kept reporting `"unconfigured"` (FR-04) indefinitely.
 
 Carried forward from M0.3, M0.4, M0.5, and M1.1 (`docs/progress.md` has
 full evidence for all four; `docs/accuracy_report.md` has the M0.5

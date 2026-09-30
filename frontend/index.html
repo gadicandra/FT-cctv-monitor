@@ -3,47 +3,69 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart CCTV - Cameras</title>
+    <title>Smart CCTV — Cameras</title>
     <link rel="stylesheet" href="/css/style.css">
+    <script>(function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
-    <div class="bg-glow"></div>
-    
-    <nav class="navbar">
-        <div class="nav-brand">SmartCCTV</div>
-        <div class="nav-links">
-            <a href="/" class="active">Cameras</a>
-            <a href="/live.html">Live View</a>
-            <a href="/records.html">Speed Records</a>
-            <a href="/settings.html">Settings</a>
-            <span id="authStatus" style="font-size:0.85rem; color:var(--text-muted);"></span>
-        </div>
-    </nav>
-    
-    <div class="container">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 2rem;">
-            <div>
-                <h1 class="page-title">Camera Fleet</h1>
-                <p class="subtitle">Manage and monitor your deployed CCTV cameras</p>
+    <div class="app-shell">
+        <div class="mobile-topbar">
+            <button class="hamburger-btn" onclick="openSidebar()" aria-label="Open menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            </button>
+            <div class="nav-brand">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+                Smart CCTV
             </div>
-            <button class="btn btn-primary" onclick="showAddCameraModal()">+ Add Camera</button>
         </div>
-        
-        <div class="cameras-grid" id="camerasGrid">
-            <!-- Populated by JS -->
-        </div>
+
+        <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+        <aside class="sidebar" id="sidebar">
+            <div class="nav-brand">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+                Smart CCTV
+            </div>
+            <nav class="nav-links">
+                <a href="/" class="active">Cameras</a>
+                <a href="/live.html">Live View</a>
+                <a href="/records.html">Speed Records</a>
+                <a href="/settings.html">Settings</a>
+            </nav>
+            <div class="sidebar-footer">
+                <span id="authStatus" class="nav-auth"></span>
+                <button class="icon-btn theme-toggle" title="Toggle theme" aria-label="Toggle dark/light theme"></button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <div class="container">
+                <div class="page-header">
+                    <div>
+                        <h1 class="page-title">Cameras</h1>
+                        <p class="subtitle">Register, calibrate, and monitor your CCTV cameras</p>
+                    </div>
+                    <button class="btn btn-primary" onclick="showAddCameraModal()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                        Add camera
+                    </button>
+                </div>
+
+                <div class="cameras-grid" id="camerasGrid"></div>
+            </div>
+        </main>
     </div>
-    
+
     <!-- Add Camera Modal -->
     <div class="modal-overlay" id="addCameraModal">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>Add New Camera</h2>
+                <h2>Add camera</h2>
                 <button class="close-btn">&times;</button>
             </div>
             <form id="addCameraForm" onsubmit="submitAddCamera(event)">
                 <div class="form-group">
-                    <label>Camera Name</label>
+                    <label>Camera name</label>
                     <input type="text" name="name" class="form-control" required placeholder="e.g. Main Gate">
                 </div>
                 <div class="form-group">
@@ -52,48 +74,66 @@
                 </div>
                 <div class="grid-2">
                     <div class="form-group">
-                        <label>Source Type</label>
+                        <label>Source type</label>
                         <select name="source_type" class="form-control" required>
-                            <option value="file">Video File</option>
-                            <option value="rtsp">RTSP Stream</option>
+                            <option value="file">Video file</option>
+                            <option value="rtsp">RTSP stream</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Speed Limit (km/h)</label>
+                        <label>Speed limit (km/h)</label>
                         <input type="number" name="speed_limit_kmh" class="form-control" required value="30">
                     </div>
                 </div>
                 <div class="form-group">
-                    <label>Source URL / File Path</label>
-                    <input type="text" name="source_url" class="form-control" required placeholder="File: datasets/videos/Video_DTNTF_2.mp4  --  RTSP: rtsps://host:port/{credential}?enableSrtp">
-                    <p class="subtitle" style="margin:0.4rem 0 0; font-size:0.8rem;">
-                        For RTSP, use <code>{credential}</code> as a placeholder where the secret token goes -- never paste the real token here.
-                    </p>
+                    <label>Source URL / file path</label>
+                    <input type="text" name="source_url" class="form-control" required placeholder="datasets/videos/... or rtsps://host:port/{credential}?enableSrtp">
+                    <p class="form-hint">For RTSP, use <code>{credential}</code> as a placeholder where the secret token goes — never paste the real token here.</p>
                 </div>
                 <div class="form-group">
-                    <label>Credential Ref <span style="color:var(--text-muted); font-weight:400;">(RTSP only)</span></label>
+                    <label>Credential ref <span style="font-weight:400;">(RTSP only)</span></label>
                     <input type="text" name="credential_ref" class="form-control" placeholder="e.g. DTNTF_RTSP_TOKEN">
-                    <p class="subtitle" style="margin:0.4rem 0 0; font-size:0.8rem;">
-                        Name of the environment variable on the server that holds the real RTSP credential. Leave blank for a file source.
-                    </p>
+                    <p class="form-hint">Name of the environment variable on the server that holds the real RTSP credential. Leave blank for a file source.</p>
                 </div>
                 <div class="grid-2">
                     <div class="form-group">
-                        <label>Direction A Label</label>
+                        <label>Direction A label</label>
                         <input type="text" name="direction_a" class="form-control" required placeholder="e.g. masuk">
                     </div>
                     <div class="form-group">
-                        <label>Direction B Label</label>
+                        <label>Direction B label</label>
                         <input type="text" name="direction_b" class="form-control" required placeholder="e.g. keluar">
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Register Camera</button>
+                <button type="submit" class="btn btn-primary btn-block">Register camera</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Speed Limit Modal -->
+    <div class="modal-overlay" id="editSpeedLimitModal">
+        <div class="modal-content" style="max-width:380px;">
+            <div class="modal-header">
+                <h2>Edit speed limit</h2>
+                <button class="close-btn">&times;</button>
+            </div>
+            <form id="editSpeedLimitForm" onsubmit="submitEditSpeedLimit(event)">
+                <input type="hidden" name="camera_id">
+                <p class="subtitle" id="editSpeedLimitCameraName" style="margin-bottom:1.25rem;"></p>
+                <div class="form-group">
+                    <label>Speed limit (km/h)</label>
+                    <input type="number" name="speed_limit_kmh" class="form-control" required min="5" max="150">
+                    <p class="form-hint">Vehicles crossing above this speed are flagged as overspeed. Valid range: 5&ndash;150 km/h.</p>
+                </div>
+                <p id="editSpeedLimitError" class="auth-error" style="display:none;"></p>
+                <button type="submit" class="btn btn-primary btn-block">Save</button>
             </form>
         </div>
     </div>
 
     <script src="/js/api.js"></script>
     <script src="/js/auth-nav.js"></script>
+    <script src="/js/ui.js"></script>
     <script src="/js/app.js"></script>
 </body>
 </html>
