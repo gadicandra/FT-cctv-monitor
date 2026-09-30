@@ -3,44 +3,81 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart CCTV - Live View</title>
+    <title>Smart CCTV — Live View</title>
     <link rel="stylesheet" href="/css/style.css">
+    <script>(function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
-    <div class="bg-glow"></div>
-
-    <nav class="navbar">
-        <div class="nav-brand">SmartCCTV</div>
-        <div class="nav-links">
-            <a href="/">Cameras</a>
-            <a href="/live.html" class="active">Live View</a>
-            <a href="/records.html">Speed Records</a>
-            <a href="/settings.html">Settings</a>
-            <span id="authStatus" style="font-size:0.85rem; color:var(--text-muted);"></span>
-        </div>
-    </nav>
-
-    <div class="container">
-        <div style="margin-bottom: 2rem;">
-            <h1 class="page-title">Live View</h1>
-            <p class="subtitle">Annotated stream and speed records for the currently running camera</p>
-        </div>
-
-        <div class="wizard-layout">
-            <div class="glass-card canvas-card" id="streamCard">
-                <p class="subtitle">Checking camera status...</p>
-            </div>
-
-            <div class="glass-card wizard-sidebar">
-                <h3>Recent detections</h3>
-                <p class="subtitle" style="margin-bottom:1rem;">Arrives on a separate channel from the video -- keeps updating even if the stream above stalls.</p>
-                <div id="recentRecords" class="point-list"></div>
+    <div class="app-shell">
+        <div class="mobile-topbar">
+            <button class="hamburger-btn" onclick="openSidebar()" aria-label="Open menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            </button>
+            <div class="nav-brand">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+                Smart CCTV
             </div>
         </div>
+
+        <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+        <aside class="sidebar" id="sidebar">
+            <div class="nav-brand">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+                Smart CCTV
+            </div>
+            <nav class="nav-links">
+                <a href="/">Cameras</a>
+                <a href="/live.html" class="active">Live View</a>
+                <a href="/records.html">Speed Records</a>
+                <a href="/settings.html">Settings</a>
+            </nav>
+            <div class="sidebar-footer">
+                <span id="authStatus" class="nav-auth"></span>
+                <button class="icon-btn theme-toggle" title="Toggle theme" aria-label="Toggle dark/light theme"></button>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <div class="container-wide">
+                <div class="page-header">
+                    <div>
+                        <h1 class="page-title">Live View</h1>
+                        <p class="subtitle">Annotated stream and speed records for the currently running camera</p>
+                    </div>
+                </div>
+
+                <div class="video-layout">
+                    <div class="video-wrap" id="streamWrap">
+                        <div class="video-toolbar" id="videoToolbar" style="display:none;">
+                            <span class="cam-name" id="camName"></span>
+                            <span class="toolbar-right">
+                                <span class="cam-fps" id="fpsReadout"></span>
+                                <button class="fullscreen-btn" onclick="toggleFullscreen('streamWrap')">
+                                    <span class="fs-icon"></span><span class="fs-label">Fullscreen</span>
+                                </button>
+                            </span>
+                        </div>
+                        <div class="video-panel" id="streamCard">
+                            <p class="subtitle">Checking camera status…</p>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="sidebar-section">
+                            <h3>Recent detections</h3>
+                            <p class="subtitle" style="margin-bottom:0.75rem;">On a separate channel from the video — keeps updating even if the stream stalls.</p>
+                            <div id="recentRecords" class="point-list"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
     </div>
 
     <script src="/js/api.js"></script>
     <script src="/js/auth-nav.js"></script>
+    <script src="/js/ui.js"></script>
     <script>
         let lastCameraId = null;
 
@@ -53,50 +90,32 @@
 
         async function refreshStatus() {
             const card = document.getElementById('streamCard');
+            const toolbar = document.getElementById('videoToolbar');
             try {
                 const status = await ApiClient.getCameraStatus();
                 if (status.status === 'running') {
+                    toolbar.style.display = 'flex';
+                    document.getElementById('camName').textContent = status.camera_name || `Camera #${status.camera_id}`;
                     if (status.camera_id !== lastCameraId) {
                         // Only replace the <img> when the running camera changes,
                         // so an already-loading MJPEG stream isn't restarted every poll.
-                        card.innerHTML = `
-                            <div style="width:100%;">
-                                <p style="margin-bottom:1rem;"><strong>${status.camera_name || 'Camera #' + status.camera_id}</strong>
-                                    <span class="badge badge-active" style="margin-left:0.5rem;">Live</span>
-                                </p>
-                                <img src="/api/cameras/stream" style="max-width:100%; border-radius:8px; border:1px solid var(--card-border);">
-                            </div>
-                        `;
+                        card.innerHTML = `<img src="/api/cameras/stream" alt="Live annotated camera stream">`;
                         lastCameraId = status.camera_id;
                     }
-                    updateFpsBadge(status.fps);
+                    document.getElementById('fpsReadout').textContent = `${status.fps} fps`;
                 } else {
                     lastCameraId = null;
+                    toolbar.style.display = 'none';
                     card.innerHTML = `
-                        <div style="text-align:center; padding: 3rem 1rem;">
+                        <div class="empty-state">
                             <p class="subtitle">No camera is currently running.</p>
-                            <a class="btn btn-primary" href="/">Go to Cameras</a>
+                            <a class="btn btn-primary" href="/">Go to cameras</a>
                         </div>
                     `;
                 }
             } catch (e) {
                 console.error(e);
             }
-        }
-
-        function updateFpsBadge(fps) {
-            let fpsEl = document.getElementById('fpsReadout');
-            if (!fpsEl) {
-                const container = document.querySelector('#streamCard p');
-                if (!container) return;
-                fpsEl = document.createElement('span');
-                fpsEl.id = 'fpsReadout';
-                fpsEl.style.marginLeft = '0.5rem';
-                fpsEl.style.color = 'var(--text-muted)';
-                fpsEl.style.fontSize = '0.85rem';
-                container.appendChild(fpsEl);
-            }
-            fpsEl.textContent = `${fps} fps`;
         }
 
         async function refreshRecords() {
@@ -110,9 +129,9 @@
                 }
                 data.items.forEach((rec) => {
                     const row = document.createElement('div');
-                    row.className = 'point-row';
-                    const badge = rec.is_overspeed ? ' ⚠' : '';
-                    row.innerHTML = `<span>${rec.vehicle_class} (Trk ${rec.track_id})</span><span>${rec.speed_kmh} km/h${badge}</span>`;
+                    row.className = 'detection-row';
+                    const flag = rec.is_overspeed ? ' <span style="color:var(--accent)">&#9650;</span>' : '';
+                    row.innerHTML = `<span>${rec.vehicle_class} <span class="mono" style="color:var(--text-faint)">#${rec.track_id}</span></span><span class="speed">${rec.speed_kmh} km/h${flag}</span>`;
                     list.appendChild(row);
                 });
             } catch (e) {
