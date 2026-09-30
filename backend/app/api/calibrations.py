@@ -105,6 +105,15 @@ def create_calibration(camera_id: int, cal_in: CalibrationCreate, db: Session = 
         **cal_in.model_dump()
     )
     db.add(db_cal)
+
+    # FR-04: a camera with a freshly-saved valid calibration is no longer
+    # "unconfigured". Only bump it up from unconfigured/error -- a camera
+    # already "running" or "degraded" is mid-session and shouldn't be
+    # silently downgraded by a recalibration request.
+    camera = _get_camera_or_404(camera_id, db)
+    if camera.status in ("unconfigured", "error"):
+        camera.status = "calibrated"
+
     try:
         db.commit()
         db.refresh(db_cal)

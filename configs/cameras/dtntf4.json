@@ -1,0 +1,20 @@
+{
+  "camera_name": "DTNTF",
+  "source_videos": ["datasets/videos/Video_DTNTF_4.mp4"],
+  "frame_width": 3840,
+  "frame_height": 2160,
+  "video_fps": 24,
+  "calibration": {
+    "image_points": [[1085, 780], [1500, 629], [3329, 1111], [1846, 2074]],
+    "world_width_m": 6.0,
+    "world_height_m": 17.5379,
+    "entry_line": [[1174, 926], [1822, 710]],
+    "exit_line": [[1848, 2069], [3331, 1111]],
+    "calibration_method": "BACK-SOLVED from a single known-speed motorcycle pass (track 192, speedometer ~32 km/h, elapsed 1.1250s), 2026-09-30. world_height_m chosen so compute_zone_distance() gives exactly 10.0m for this pixel geometry, matching (zone_distance_m / elapsed_seconds) * 3.6 = 32 km/h for that one pass. Supersedes the 26.25m value reused from configs/cameras/dtntf.json (same physical site, different resolution) -- that reuse turned out to be WRONG: 26.25m gave zone_distance_m=14.9675m, which put this same pass at 47.9 km/h, ~50% over the known 32 km/h. Most likely explanation: this 3840x2160 export has a different field of view/crop than the substream the 26.25m measurement was taken against, so 'same physical site' did not imply 'same world_height_m' the way assumed when this config was first created -- that assumption was a mistake, not a rounding error.",
+    "calibration_status": "TENTATIVE -- single-point back-solve, exactly the same lower-confidence method (and same caveats) as the original M0.5 DTNTF calibration before physical measurement replaced it. Do not treat any speed number from this config as real. Needs either (a) on-site physical measurement of this specific video's P1-P2/P4-P3 and entry-exit distances (cannot assume they match dtntf.json's 26.25m/14.7m -- see calibration_method), or (b) several more known-speed passes to confirm 17.5379m isn't itself overfit to one data point.",
+    "calibration_notes": "n=1. Only tells us a single scale factor (assumes ALL of the 47.9-vs-32 km/h gap is a distance error, none of it a timing/crossing-detection bias) -- with only one point there is no way to tell those apart. Reprojection error is 0.0px regardless of world_height_m (compute_homography always exactly satisfies the 4-point correspondence by construction), so it validates nothing about this specific scale choice. Re-run with more matched known-speed passes before trusting this number, and see CLAUDE.md's 'Calibration debt' section."
+  },
+  "speed_limit_kmh": 30,
+  "direction_a_label": "masuk",
+  "direction_b_label": "keluar"
+}
