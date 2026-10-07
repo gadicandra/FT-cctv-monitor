@@ -116,4 +116,27 @@ class ApiClient {
         const query = params.toString();
         return this.request(`/speed-records${query ? `?${query}` : ''}`);
     }
+
+    static async getSnapshotsCount(filters = {}) {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                params.set(key, value);
+            }
+        });
+        return this.request(`/speed-records/snapshots-count?${params.toString()}`);
+    }
+
+    // Not a JSON endpoint (application/zip) -- callers navigate a link to
+    // this URL directly so the browser's own download handling takes over,
+    // rather than fetch()+blob() (see snapshots-count's docstring for why).
+    static snapshotsZipUrl(filters = {}) {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                params.set(key, value);
+            }
+        });
+        return `${API_BASE}/speed-records/snapshots.zip?${params.toString()}`;
+    }
 }
