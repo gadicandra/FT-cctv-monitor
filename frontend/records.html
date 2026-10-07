@@ -45,10 +45,16 @@
                 <h1 class="page-title">Speed records</h1>
                 <p class="subtitle">Vehicle detections and speed estimates</p>
             </div>
-            <button class="btn" onclick="applyFilters()">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6M3 22v-6h6M3.5 9a8.5 8.5 0 0 1 14.7-4.9M20.5 15a8.5 8.5 0 0 1-14.7 4.9"/></svg>
-                Refresh
-            </button>
+            <div style="display:flex; gap:0.6rem;">
+                <button class="btn" id="downloadZipBtn" onclick="downloadSnapshotsZip()" title="Bundles every snapshot matching the current filters into one ZIP. Only overspeed records have a snapshot.">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                    Download snapshots (ZIP)
+                </button>
+                <button class="btn" onclick="applyFilters()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6M3 22v-6h6M3.5 9a8.5 8.5 0 0 1 14.7-4.9M20.5 15a8.5 8.5 0 0 1-14.7 4.9"/></svg>
+                    Refresh
+                </button>
+            </div>
         </div>
 
         <div class="card" style="margin-bottom: 1.25rem;">
@@ -76,6 +82,14 @@
                 <div class="form-group" style="margin-bottom:0;">
                     <label>To</label>
                     <input type="datetime-local" id="filterEnd" class="form-control" onchange="applyFilters()">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label>Speed min (km/h)</label>
+                    <input type="number" step="0.1" min="0" id="filterSpeedMin" class="form-control" placeholder="e.g. 30" onchange="applyFilters()">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label>Speed max (km/h)</label>
+                    <input type="number" step="0.1" min="0" id="filterSpeedMax" class="form-control" placeholder="e.g. 60" onchange="applyFilters()">
                 </div>
             </div>
             <label class="checkbox-row" style="margin-top:1rem;">
@@ -147,6 +161,45 @@
             loadRecords();
         }
 
+        // Shared by the table load and the ZIP download, so "download what
+        // I'm looking at" always matches what the table actually shows.
+        function currentFilterParams() {
+            return {
+                camera_id: document.getElementById('filterCamera').value,
+                vehicle_class: document.getElementById('filterClass').value,
+                overspeed_only: document.getElementById('filterOverspeed').checked ? 'true' : '',
+                start_time: document.getElementById('filterStart').value,
+                end_time: document.getElementById('filterEnd').value,
+                speed_min: document.getElementById('filterSpeedMin').value,
+                speed_max: document.getElementById('filterSpeedMax').value,
+            };
+        }
+
+        async function downloadSnapshotsZip() {
+            const btn = document.getElementById('downloadZipBtn');
+            const originalLabel = btn.innerHTML;
+            btn.disabled = true;
+            btn.textContent = 'Checking…';
+            try {
+                const filters = currentFilterParams();
+                const { count } = await ApiClient.getSnapshotsCount(filters);
+                if (count === 0) {
+                    alert('No snapshots match these filters. Only overspeed records have a snapshot.');
+                    return;
+                }
+                // A real link navigation, not fetch()+blob(): the ZIP response's
+                // Content-Disposition: attachment is meant for the browser's own
+                // download handling, and at least one browser's fetch() rejected
+                // it with a generic network error instead of delivering it to JS.
+                window.location.href = ApiClient.snapshotsZipUrl(filters);
+            } catch (e) {
+                alert(e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalLabel;
+            }
+        }
+
         function changePage(delta) {
             const nextPage = currentPage + delta;
             if (nextPage < 1) return;
@@ -158,11 +211,7 @@
         async function loadRecords() {
             try {
                 const filters = {
-                    camera_id: document.getElementById('filterCamera').value,
-                    vehicle_class: document.getElementById('filterClass').value,
-                    overspeed_only: document.getElementById('filterOverspeed').checked ? 'true' : '',
-                    start_time: document.getElementById('filterStart').value,
-                    end_time: document.getElementById('filterEnd').value,
+                    ...currentFilterParams(),
                     page: currentPage,
                     page_size: PAGE_SIZE,
                 };

@@ -5,10 +5,12 @@ import from vision/ -- that boundary is FR-23, enforced by
 tests/test_boundaries.py.
 """
 import datetime
+import io
+import zipfile
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from backend.app.api.dependencies import get_current_user, get_worker_manager
 from backend.app.db.models import User
@@ -19,29 +21,31 @@ from backend.app.services.worker_manager import WorkerManager
 router = APIRouter(prefix="/api", tags=["records"], dependencies=[Depends(get_current_user)])
 
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.query import Query
 from backend.app.db.database import get_db
 
 MAX_PAGE_SIZE = 200
 
+# Caps how many snapshots one ZIP download can bundle -- generous for a
+# single-camera pilot's scale (a 40-minute session produced ~150
+# overspeed records), but a filter matching the whole table's history
+# shouldn't be allowed to build an unbounded ZIP in memory.
+MAX_ZIP_SNAPSHOTS = 500
 
-@router.get("/speed-records")
-def list_speed_records(
-    camera_id: int | None = None,
-    vehicle_class: str | None = None,
-    overspeed_only: bool = False,
-    start_time: str | None = None,
-    end_time: str | None = None,
-    page: int = 1,
-    page_size: int = 50,
-    db: Session = Depends(get_db),
-    manager: WorkerManager = Depends(get_worker_manager)
-) -> dict:
+
+def _filtered_speed_records_query(
+    db: Session,
+    camera_id: int | None,
+    vehicle_class: str | None,
+    overspeed_only: bool,
+    start_time: str | None,
+    end_time: str | None,
+    speed_min: float | None,
+    speed_max: float | None,
+) -> Query:
+    """Shared by the list endpoint and the ZIP download, so the two can
+    never disagree about what a given set of filters matches."""
     from backend.app.db.models import SpeedRecord, Camera
-
-    if page < 1:
-        raise HTTPException(status_code=422, detail="page must be >= 1")
-    if not 1 <= page_size <= MAX_PAGE_SIZE:
-        raise HTTPException(status_code=422, detail=f"page_size must be between 1 and {MAX_PAGE_SIZE}")
 
     query = db.query(SpeedRecord, Camera.name.label("camera_name")).join(Camera, SpeedRecord.camera_id == Camera.id)
 
@@ -55,6 +59,38 @@ def list_speed_records(
         query = query.filter(SpeedRecord.exit_timestamp >= _parse_time_param("start_time", start_time))
     if end_time is not None:
         query = query.filter(SpeedRecord.exit_timestamp <= _parse_time_param("end_time", end_time))
+    if speed_min is not None:
+        query = query.filter(SpeedRecord.speed_kmh >= speed_min)
+    if speed_max is not None:
+        query = query.filter(SpeedRecord.speed_kmh <= speed_max)
+
+    return query
+
+
+@router.get("/speed-records")
+def list_speed_records(
+    camera_id: int | None = None,
+    vehicle_class: str | None = None,
+    overspeed_only: bool = False,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    speed_min: float | None = None,
+    speed_max: float | None = None,
+    page: int = 1,
+    page_size: int = 50,
+    db: Session = Depends(get_db),
+    manager: WorkerManager = Depends(get_worker_manager)
+) -> dict:
+    from backend.app.db.models import SpeedRecord
+
+    if page < 1:
+        raise HTTPException(status_code=422, detail="page must be >= 1")
+    if not 1 <= page_size <= MAX_PAGE_SIZE:
+        raise HTTPException(status_code=422, detail=f"page_size must be between 1 and {MAX_PAGE_SIZE}")
+
+    query = _filtered_speed_records_query(
+        db, camera_id, vehicle_class, overspeed_only, start_time, end_time, speed_min, speed_max
+    )
 
     total = query.count()
     records = (
@@ -92,6 +128,93 @@ def list_speed_records(
         "excluded_implausible": 0,
         "camera_status": manager.get_status()["status"],
     }
+
+
+def _matching_snapshot_records(
+    db: Session,
+    camera_id: int | None,
+    vehicle_class: str | None,
+    overspeed_only: bool,
+    start_time: str | None,
+    end_time: str | None,
+    speed_min: float | None,
+    speed_max: float | None,
+) -> list:
+    query = _filtered_speed_records_query(
+        db, camera_id, vehicle_class, overspeed_only, start_time, end_time, speed_min, speed_max
+    )
+    return [rec for rec, _ in query.all() if rec.snapshot_path and Path(rec.snapshot_path).exists()]
+
+
+@router.get("/speed-records/snapshots-count")
+def count_speed_record_snapshots(
+    camera_id: int | None = None,
+    vehicle_class: str | None = None,
+    overspeed_only: bool = False,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    speed_min: float | None = None,
+    speed_max: float | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Cheap pre-check before the ZIP download: how many snapshots would
+    it actually bundle, without building the ZIP itself. The frontend
+    uses this to show a clear message for a filter that matches zero
+    snapshots, and to download the ZIP via a plain link (a real browser
+    navigation, not fetch()+blob() -- the Content-Disposition: attachment
+    on the ZIP response made at least one real browser's fetch() reject
+    with a generic network error instead of delivering the response)."""
+    records = _matching_snapshot_records(
+        db, camera_id, vehicle_class, overspeed_only, start_time, end_time, speed_min, speed_max
+    )
+    return {"count": len(records)}
+
+
+@router.get("/speed-records/snapshots.zip")
+def download_speed_record_snapshots_zip(
+    camera_id: int | None = None,
+    vehicle_class: str | None = None,
+    overspeed_only: bool = False,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    speed_min: float | None = None,
+    speed_max: float | None = None,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Bundle every snapshot matching the given filters into one ZIP.
+
+    Only overspeed records ever have a snapshot (FR-16) -- a filter that
+    matches plenty of records but none of them overspeed will correctly
+    produce an empty match here, not a bug.
+    """
+    records = _matching_snapshot_records(
+        db, camera_id, vehicle_class, overspeed_only, start_time, end_time, speed_min, speed_max
+    )
+
+    if not records:
+        raise HTTPException(status_code=404, detail="No snapshots match these filters")
+    if len(records) > MAX_ZIP_SNAPSHOTS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{len(records)} snapshots match these filters, more than the {MAX_ZIP_SNAPSHOTS} a single ZIP can bundle -- narrow the filters first",
+        )
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for rec in records:
+            # One file per record, named so it's identifiable without
+            # opening it -- not just the opaque original filename.
+            timestamp = rec.exit_timestamp.strftime("%Y%m%d-%H%M%S") if rec.exit_timestamp else "unknown-time"
+            arcname = f"record{rec.id}_{rec.vehicle_class}_{rec.speed_kmh:.0f}kmh_{timestamp}.jpg"
+            zf.write(rec.snapshot_path, arcname=arcname)
+    buffer.seek(0)
+
+    filename = f"speed-record-snapshots-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/speed-records/{record_id}/snapshot")
