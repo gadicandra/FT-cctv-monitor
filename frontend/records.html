@@ -54,6 +54,10 @@
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6M3 22v-6h6M3.5 9a8.5 8.5 0 0 1 14.7-4.9M20.5 15a8.5 8.5 0 0 1-14.7 4.9"/></svg>
                     Refresh
                 </button>
+                <button class="btn btn-danger" id="deleteAllBtn" onclick="deleteAllRecords()" title="Permanently deletes every speed record and its snapshot file. Does not respect the filters above -- this clears everything.">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>
+                    Delete all
+                </button>
             </div>
         </div>
 
@@ -192,6 +196,39 @@
                 // download handling, and at least one browser's fetch() rejected
                 // it with a generic network error instead of delivering it to JS.
                 window.location.href = ApiClient.snapshotsZipUrl(filters);
+            } catch (e) {
+                alert(e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalLabel;
+            }
+        }
+
+        async function deleteAllRecords() {
+            const btn = document.getElementById('deleteAllBtn');
+            const originalLabel = btn.innerHTML;
+            btn.disabled = true;
+            btn.textContent = 'Checking…';
+            try {
+                // The true, unfiltered total -- this action ignores the
+                // filters above and clears the whole table, so the
+                // confirmation must say so regardless of what's on screen.
+                const { total } = await ApiClient.getSpeedRecords({ page: 1, page_size: 1 });
+                if (total === 0) {
+                    alert('There are no speed records to delete.');
+                    return;
+                }
+                const confirmed = confirm(
+                    `Permanently delete all ${total} speed record(s) and their snapshot files?\n\n` +
+                    `This ignores the filters above and clears the entire table. This cannot be undone.`
+                );
+                if (!confirmed) return;
+
+                btn.textContent = 'Deleting…';
+                const result = await ApiClient.deleteAllSpeedRecords();
+                alert(`Deleted ${result.deleted_records} record(s) and ${result.deleted_snapshot_files} snapshot file(s).`);
+                currentPage = 1;
+                await loadRecords();
             } catch (e) {
                 alert(e.message);
             } finally {
