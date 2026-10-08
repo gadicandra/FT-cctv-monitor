@@ -119,6 +119,37 @@ class TestSpeedEstimator(unittest.TestCase):
         # 52), not the aborted first one (frame 51).
         self.assertEqual(record.entry_frame, 52)
 
+    def test_timeout_log_distinguishes_lost_id_from_still_tracked_id(self) -> None:
+        """The timeout warning's "last actually detected" gap must tell apart
+        a track whose ID the tracker stopped reporting early (gap stays
+        large, close to the full pending duration) from one that kept being
+        detected every single frame but simply never reached the other line
+        (gap stays near zero, however long it was pending)."""
+        est = SpeedEstimator(ENTRY_LINE, EXIT_LINE, zone_distance_m=22, video_fps=30, timeout_frames=50)
+
+        # Track 10 crosses entry at frame 100, then is never updated again --
+        # as if the tracker lost/switched this ID right after. Confidence at
+        # that last sighting is stamped into the eventual timeout warning.
+        est.update(10, (100, 90), 99)
+        est.update(10, (100, 110), 100, confidence=0.13)
+
+        # Track 11 also crosses entry at frame 100, but keeps getting
+        # updated on every single frame up to the timeout -- its ID is
+        # never lost, it just never crosses the exit line.
+        est.update(11, (100, 90), 99)
+        est.update(11, (100, 110), 100)
+        for frame in range(101, 151):
+            est.update(11, (100, 110), frame)
+
+        with self.assertLogs("vision.speed.line_crossing", level="WARNING") as cm:
+            est.update(99, (999, 999), 151)  # any update() call drives the expiry check
+
+        messages = "\n".join(cm.output)
+        self.assertIn("Track 10 timed out: crossed the entry line 51 frames ago, "
+                      "was last actually detected 51 frames ago (confidence 0.13 at that point)", messages)
+        self.assertIn("Track 11 timed out: crossed the entry line 51 frames ago, "
+                      "was last actually detected 1 frames ago (confidence unknown at that point)", messages)
+
     def test_speed_outside_plausibility_window_is_flagged_implausible(self) -> None:
         est = SpeedEstimator(ENTRY_LINE, EXIT_LINE, zone_distance_m=22, video_fps=30)
         self.assertIsNone(est.update(5, (100, 90), 100))
