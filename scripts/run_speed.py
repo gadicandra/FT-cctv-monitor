@@ -146,7 +146,8 @@ def process_video(
                         continue
 
                     record = speed_estimator.update(
-                        vehicle.track_id, vehicle.ground_contact_point, frame_index, vehicle_class=vehicle.class_name
+                        vehicle.track_id, vehicle.ground_contact_point, frame_index,
+                        vehicle_class=vehicle.class_name, confidence=vehicle.confidence,
                     )
                     if record is not None:
                         records.append(record)

@@ -125,7 +125,7 @@ def main() -> None:
                     track_points.append((frame_index, gcp_this_frame[0], gcp_this_frame[1]))
                     speed_estimator.update(
                         vehicle.track_id, vehicle.ground_contact_point, frame_index,
-                        vehicle_class=vehicle.class_name,
+                        vehicle_class=vehicle.class_name, confidence=vehicle.confidence,
                     )
             if args.dump_frame_start <= frame_index <= args.dump_frame_end:
                 dump_frames[frame_index] = (frame.copy(), gcp_this_frame)

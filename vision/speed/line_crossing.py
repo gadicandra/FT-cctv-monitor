@@ -6,6 +6,7 @@ real time. Using time.time() would measure processing speed, not video time,
 and produce speeds wrong by a constant factor that is nearly impossible to
 detect by watching the output.
 """
+import logging
 from dataclasses import dataclass
 
 from vision.config import (
@@ -13,6 +14,8 @@ from vision.config import (
     MAX_PLAUSIBLE_SPEED_KMH,
     MIN_PLAUSIBLE_SPEED_KMH,
 )
+
+logger = logging.getLogger(__name__)
 
 Point = tuple[float, float]
 Line = tuple[Point, Point]
@@ -119,6 +122,19 @@ class _PendingTrack:
     exit_frame: int | None = None
     completed: bool = False
     vehicle_class: str | None = None
+    # Detection confidence at the most recent update() call -- a value
+    # close to the class's confidence floor right before this track goes
+    # silent points at motion blur pushing detection below threshold; a
+    # comfortably high value instead points at something else entirely
+    # (occlusion, leaving the frame) since confidence tuning wouldn't help.
+    last_confidence: float | None = None
+    # Frame index of this track's most recent update() call -- distinct
+    # from entry_frame/exit_frame (when it crossed a line). Lets expiry
+    # logging tell "the tracker stopped reporting this ID early" (last_seen
+    # frozen well before the timeout fires) apart from "this ID kept being
+    # detected every frame but never geometrically reached the other line"
+    # (last_seen stays right up against the current frame).
+    last_seen_frame: int = 0
 
 
 class SpeedEstimator:
@@ -156,7 +172,12 @@ class SpeedEstimator:
         ]
 
     def update(
-        self, track_id: int, ground_contact_point: Point, frame_index: int, vehicle_class: str | None = None
+        self,
+        track_id: int,
+        ground_contact_point: Point,
+        frame_index: int,
+        vehicle_class: str | None = None,
+        confidence: float | None = None,
     ) -> SpeedRecord | None:
         """Feed one frame's ground-contact point for one track. Returns a
         SpeedRecord the frame the zone traversal completes, else None.
@@ -165,7 +186,8 @@ class SpeedEstimator:
         onto the eventual SpeedRecord using whatever value was passed on the
         completing call, it plays no role in the crossing/timeout logic
         (FR-12 is keyed on track ID, not class; class-flip instability is a
-        known, separate issue -- see CLAUDE.md)."""
+        known, separate issue -- see CLAUDE.md). confidence is likewise only
+        for the timeout warning's diagnostics -- see _PendingTrack.last_confidence."""
         self._expire_timed_out_tracks(frame_index)
 
         track = self._tracks.get(track_id)
@@ -174,12 +196,16 @@ class SpeedEstimator:
                 entry_reference_point=ground_contact_point,
                 exit_reference_point=ground_contact_point,
                 vehicle_class=vehicle_class,
+                last_seen_frame=frame_index,
+                last_confidence=confidence,
             )
             return None
         if track.completed:
             return None
 
+        track.last_seen_frame = frame_index
         track.vehicle_class = vehicle_class
+        track.last_confidence = confidence
         crossed_entry, track.entry_reference_point = crosses_line_carrying_forward(
             track.entry_reference_point, ground_contact_point, *self.entry_line
         )
@@ -248,7 +274,15 @@ class SpeedEstimator:
 
     def _expire_timed_out_tracks(self, current_frame_index: int) -> None:
         """FR-12: a track that crossed one line but never reaches the other
-        within timeout_frames is discarded -- no record, ever, for that pass."""
+        within timeout_frames is discarded -- no record, ever, for that pass.
+
+        This is the only place a discard like this becomes visible at all
+        (nothing else in the pipeline logs it) -- logged at WARNING so it
+        shows up with zero logging configuration, since this is frequently
+        the tracker losing or switching a fast-moving vehicle's ID rather
+        than the vehicle genuinely never finishing the crossing (see
+        CLAUDE.md's "fragmentation-type ID switch" known issue).
+        """
         expired = [
             track_id
             for track_id, track in self._tracks.items()
@@ -258,5 +292,27 @@ class SpeedEstimator:
             > self.timeout_frames
         ]
         for track_id in expired:
+            track = self._tracks[track_id]
+            crossed_line = "entry" if track.entry_frame is not None else "exit"
+            pending_since = track.entry_frame if track.entry_frame is not None else track.exit_frame
+            frames_since_last_seen = current_frame_index - track.last_seen_frame
+            # frames_since_last_seen near 0: the tracker kept reporting this
+            # same ID every frame right up to the timeout -- it never lost
+            # the ID, the vehicle just never geometrically reached the other
+            # line (a different problem: line placement, occlusion, or it
+            # genuinely turned off before crossing). frames_since_last_seen
+            # close to the "pending" duration below: the tracker stopped
+            # reporting this ID well before timeout -- the actual signature
+            # of a lost/switched ID.
+            confidence_str = f"{track.last_confidence:.2f}" if track.last_confidence is not None else "unknown"
+            logger.warning(
+                "Track %s timed out: crossed the %s line %s frames ago, was last actually detected "
+                "%s frames ago (confidence %s at that point) -- no speed record (FR-12). A large "
+                "'last detected' gap means the tracker lost/switched this ID early (e.g. a fast-moving "
+                "vehicle); a small one means this ID was tracked the whole time but never reached the "
+                "other line. A confidence value close to this class's threshold suggests motion blur "
+                "pushed detection below it; a comfortably high one points elsewhere (occlusion, leaving frame).",
+                track_id, crossed_line, current_frame_index - pending_since, frames_since_last_seen, confidence_str,
+            )
             del self._tracks[track_id]
             self.timed_out_tracks.append(track_id)

@@ -379,7 +379,8 @@ class CVWorker:
                 trail.append(vehicle.ground_contact_point)
 
                 record = speed_estimator.update(
-                    vehicle.track_id, vehicle.ground_contact_point, frame_index, vehicle_class=vehicle.class_name
+                    vehicle.track_id, vehicle.ground_contact_point, frame_index,
+                    vehicle_class=vehicle.class_name, confidence=vehicle.confidence,
                 )
                 if record is not None:
                     completed_by_track_id[vehicle.track_id] = record
