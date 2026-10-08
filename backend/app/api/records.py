@@ -6,6 +6,7 @@ tests/test_boundaries.py.
 """
 import datetime
 import io
+import logging
 import zipfile
 from pathlib import Path
 
@@ -23,6 +24,8 @@ router = APIRouter(prefix="/api", tags=["records"], dependencies=[Depends(get_cu
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.query import Query
 from backend.app.db.database import get_db
+
+logger = logging.getLogger(__name__)
 
 MAX_PAGE_SIZE = 200
 
@@ -215,6 +218,38 @@ def download_speed_record_snapshots_zip(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.delete("/speed-records")
+def delete_all_speed_records(db: Session = Depends(get_db)) -> dict:
+    """Permanently delete every speed record and its snapshot file.
+
+    Irreversible, and not filtered -- this clears the whole table. Meant
+    for someone manually clearing storage on a schedule they control
+    (e.g. once a day), as a simpler alternative to waiting on FR-17's
+    age-based retention cron. A snapshot file that's missing or already
+    gone is not an error -- the goal is an empty table and no leftover
+    snapshot files, in whatever state they started in.
+    """
+    from backend.app.db.models import SpeedRecord
+
+    records = db.query(SpeedRecord).all()
+    deleted_files = 0
+    for rec in records:
+        if not rec.snapshot_path:
+            continue
+        try:
+            path = Path(rec.snapshot_path)
+            if path.exists():
+                path.unlink()
+                deleted_files += 1
+        except OSError:
+            logger.exception("Failed to delete snapshot file %s for record %s", rec.snapshot_path, rec.id)
+
+    deleted_records = db.query(SpeedRecord).delete()
+    db.commit()
+
+    return {"deleted_records": deleted_records, "deleted_snapshot_files": deleted_files}
 
 
 @router.get("/speed-records/{record_id}/snapshot")
