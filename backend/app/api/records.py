@@ -220,20 +220,39 @@ def download_speed_record_snapshots_zip(
     )
 
 
-@router.delete("/speed-records")
-def delete_all_speed_records(db: Session = Depends(get_db)) -> dict:
-    """Permanently delete every speed record and its snapshot file.
+# SQLite caps the number of bound variables per statement (999 on older
+# builds), so deleting by id list is done in chunks.
+DELETE_CHUNK_SIZE = 500
 
-    Irreversible, and not filtered -- this clears the whole table. Meant
-    for someone manually clearing storage on a schedule they control
-    (e.g. once a day), as a simpler alternative to waiting on FR-17's
-    age-based retention cron. A snapshot file that's missing or already
-    gone is not an error -- the goal is an empty table and no leftover
-    snapshot files, in whatever state they started in.
+
+@router.delete("/speed-records")
+def delete_speed_records(
+    camera_id: int | None = None,
+    vehicle_class: str | None = None,
+    overspeed_only: bool = False,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    speed_min: float | None = None,
+    speed_max: float | None = None,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Permanently delete the speed records matching the given filters, and
+    their snapshot files. With no filters at all, that is every record.
+
+    Irreversible. Uses the same filter helper as the list view and the ZIP
+    download, so "delete what I'm looking at" can never match a different
+    set than the table shows. A bad filter value (e.g. an unparseable
+    time) is rejected with 422 before anything is deleted -- it must never
+    silently degrade into "no filter", which would delete everything. A
+    snapshot file that's missing or already gone is not an error.
     """
     from backend.app.db.models import SpeedRecord
 
-    records = db.query(SpeedRecord).all()
+    query = _filtered_speed_records_query(
+        db, camera_id, vehicle_class, overspeed_only, start_time, end_time, speed_min, speed_max
+    )
+    records = [rec for rec, _ in query.all()]
+
     deleted_files = 0
     for rec in records:
         if not rec.snapshot_path:
@@ -246,10 +265,13 @@ def delete_all_speed_records(db: Session = Depends(get_db)) -> dict:
         except OSError:
             logger.exception("Failed to delete snapshot file %s for record %s", rec.snapshot_path, rec.id)
 
-    deleted_records = db.query(SpeedRecord).delete()
+    record_ids = [rec.id for rec in records]
+    for i in range(0, len(record_ids), DELETE_CHUNK_SIZE):
+        chunk = record_ids[i:i + DELETE_CHUNK_SIZE]
+        db.query(SpeedRecord).filter(SpeedRecord.id.in_(chunk)).delete(synchronize_session=False)
     db.commit()
 
-    return {"deleted_records": deleted_records, "deleted_snapshot_files": deleted_files}
+    return {"deleted_records": len(record_ids), "deleted_snapshot_files": deleted_files}
 
 
 @router.get("/speed-records/{record_id}/snapshot")
