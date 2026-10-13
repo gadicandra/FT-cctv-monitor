@@ -140,10 +140,17 @@ class ApiClient {
         return `${API_BASE}/speed-records/snapshots.zip?${params.toString()}`;
     }
 
-    // Irreversible: deletes every speed record and its snapshot file,
-    // not just what the current filters show. Callers must confirm with
-    // the person before calling this.
-    static async deleteAllSpeedRecords() {
-        return this.request('/speed-records', { method: 'DELETE' });
+    // Irreversible: deletes every speed record matching the filters (and
+    // its snapshot file) -- every record at all when no filter is set.
+    // Callers must confirm with the person before calling this.
+    static async deleteSpeedRecords(filters = {}) {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                params.set(key, value);
+            }
+        });
+        const query = params.toString();
+        return this.request(`/speed-records${query ? `?${query}` : ''}`, { method: 'DELETE' });
     }
 }
