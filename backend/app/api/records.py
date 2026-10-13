@@ -113,8 +113,8 @@ def list_speed_records(
             "vehicle_class": rec.vehicle_class,
             "speed_kmh": round(rec.speed_kmh, 2),
             "direction": rec.direction,
-            "entry_timestamp": rec.entry_timestamp.isoformat() if rec.entry_timestamp else None,
-            "exit_timestamp": rec.exit_timestamp.isoformat() if rec.exit_timestamp else None,
+            "entry_timestamp": _utc_iso(rec.entry_timestamp),
+            "exit_timestamp": _utc_iso(rec.exit_timestamp),
             "elapsed_seconds": round(rec.elapsed_seconds, 2) if rec.elapsed_seconds else None,
             "zone_distance_m": round(rec.zone_distance_m, 2) if rec.zone_distance_m else None,
             "is_overspeed": rec.is_overspeed,
@@ -207,7 +207,7 @@ def download_speed_record_snapshots_zip(
         for rec in records:
             # One file per record, named so it's identifiable without
             # opening it -- not just the opaque original filename.
-            timestamp = rec.exit_timestamp.strftime("%Y%m%d-%H%M%S") if rec.exit_timestamp else "unknown-time"
+            timestamp = rec.exit_timestamp.strftime("%Y%m%dT%H%M%SZ") if rec.exit_timestamp else "unknown-time"
             arcname = f"record{rec.id}_{rec.vehicle_class}_{rec.speed_kmh:.0f}kmh_{timestamp}.jpg"
             zf.write(rec.snapshot_path, arcname=arcname)
     buffer.seek(0)
@@ -291,8 +291,21 @@ def get_speed_record_snapshot(
     return FileResponse(rec.snapshot_path, media_type="image/jpeg")
 
 
+def _utc_iso(value: datetime.datetime | None) -> str | None:
+    """Timestamps are stored as naive UTC (same as created_at); the explicit
+    "Z" is what lets a browser convert them to the viewer's local time --
+    without it, JS would read the bare string as already-local."""
+    return value.isoformat() + "Z" if value is not None else None
+
+
 def _parse_time_param(name: str, value: str) -> datetime.datetime:
+    """Parse an ISO 8601 filter value into naive UTC, to compare against the
+    stored timestamps. A value with an offset or "Z" is converted; a bare
+    one is taken as already UTC."""
     try:
-        return datetime.datetime.fromisoformat(value)
+        parsed = datetime.datetime.fromisoformat(value)
     except ValueError:
         raise HTTPException(status_code=422, detail=f"{name} must be an ISO 8601 datetime, got {value!r}")
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return parsed

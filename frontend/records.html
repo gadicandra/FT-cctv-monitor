@@ -165,6 +165,12 @@
             loadRecords();
         }
 
+        // The From/To inputs hold the viewer's local time; stored timestamps
+        // are UTC, so convert before sending. Empty stays empty (no filter).
+        function localInputToUtcIso(value) {
+            return value ? new Date(value).toISOString() : '';
+        }
+
         // Shared by the table load and the ZIP download, so "download what
         // I'm looking at" always matches what the table actually shows.
         function currentFilterParams() {
@@ -172,8 +178,8 @@
                 camera_id: document.getElementById('filterCamera').value,
                 vehicle_class: document.getElementById('filterClass').value,
                 overspeed_only: document.getElementById('filterOverspeed').checked ? 'true' : '',
-                start_time: document.getElementById('filterStart').value,
-                end_time: document.getElementById('filterEnd').value,
+                start_time: localInputToUtcIso(document.getElementById('filterStart').value),
+                end_time: localInputToUtcIso(document.getElementById('filterEnd').value),
                 speed_min: document.getElementById('filterSpeedMin').value,
                 speed_max: document.getElementById('filterSpeedMax').value,
             };
