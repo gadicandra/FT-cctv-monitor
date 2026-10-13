@@ -16,6 +16,7 @@ fundamentally cannot do -- there is no "later" to look ahead into. Ghost-track
 filtering is intentionally not reproduced here; it stays a batch-evaluation
 technique (see CLAUDE.md's "Known issues" on ghost tracks).
 """
+import datetime
 import logging
 import threading
 import time
@@ -291,6 +292,14 @@ class CVWorker:
             }
             is_overspeed = record.speed_kmh > speed_limit_kmh
 
+            # Wall-clock time the crossing completed, as naive UTC (same
+            # convention as created_at). Entry is back-computed from the
+            # record's own elapsed time so the two always agree. For a file
+            # source this is processing time, not video time -- only
+            # meaningful for a live camera.
+            exit_timestamp = datetime.datetime.utcnow()
+            entry_timestamp = exit_timestamp - datetime.timedelta(seconds=record.elapsed_seconds)
+
             # FR-16: only overspeed events get a snapshot. A storage failure
             # (returns None) must never block the speed record itself.
             snapshot_path = None
@@ -305,6 +314,8 @@ class CVWorker:
                 vehicle_class=record.vehicle_class,
                 speed_kmh=record.speed_kmh,
                 direction=direction_labels[record.direction],
+                entry_timestamp=entry_timestamp,
+                exit_timestamp=exit_timestamp,
                 elapsed_seconds=record.elapsed_seconds,
                 zone_distance_m=zone_distance_m,
                 applied_speed_limit_kmh=speed_limit_kmh,
