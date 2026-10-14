@@ -6,12 +6,13 @@ from pathlib import Path
 import numpy as np
 from ultralytics import YOLO
 
-from vision.config import CLASS_CONFIDENCE_THRESHOLDS, VEHICLE_CLASS_IDS, YOLO_RAW_CONFIDENCE
+from vision.config import CLASS_CONFIDENCE_THRESHOLDS, NMS_IOU_THRESHOLD, VEHICLE_CLASS_IDS, YOLO_RAW_CONFIDENCE
 
-# Ultralytics ships this tracker config by name. FR-10 calls for ByteTrack
-# specifically, not BoT-SORT, which adds an appearance re-ID model we don't
-# need at this milestone.
-BYTETRACK_CONFIG = "bytetrack.yaml"
+# FR-10 calls for ByteTrack specifically, not BoT-SORT, which adds an
+# appearance re-ID model we don't need at this milestone. The settings live
+# in the repo (not Ultralytics' bundled default) because the default
+# matching threshold fragments tracks -- see the comments in that file.
+BYTETRACK_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "tracker" / "bytetrack.yaml"
 
 
 @dataclass
@@ -54,9 +55,18 @@ def track_displacement(ground_contact_points: list[tuple[int, int]]) -> float:
 
 
 class VehicleTracker:
-    def __init__(self, model_path: str | Path, inference_size: int) -> None:
+    def __init__(
+        self,
+        model_path: str | Path,
+        inference_size: int,
+        tracker_config: str | Path = BYTETRACK_CONFIG,
+        detector_options: dict | None = None,
+    ) -> None:
         self.model = YOLO(str(model_path))
         self.inference_size = inference_size
+        self.tracker_config = str(tracker_config)
+        # Extra keyword args for model.track(), on top of the NMS IoU default.
+        self.detector_options = {"iou": NMS_IOU_THRESHOLD, **(detector_options or {})}
 
     def track(self, frame: np.ndarray) -> list[TrackedVehicle]:
         """Run detection + ByteTrack on one frame, then apply vision/config.py's
@@ -73,9 +83,10 @@ class VehicleTracker:
             imgsz=self.inference_size,
             conf=YOLO_RAW_CONFIDENCE,
             classes=list(VEHICLE_CLASS_IDS.keys()),
-            tracker=BYTETRACK_CONFIG,
+            tracker=self.tracker_config,
             persist=True,
             verbose=False,
+            **self.detector_options,
         )[0]
 
         boxes = results.boxes
