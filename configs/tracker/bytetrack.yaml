@@ -1,0 +1,23 @@
+# ByteTrack settings for this project. Same keys as Ultralytics' own default
+# (ultralytics/cfg/trackers/bytetrack.yaml); only match_thresh differs.
+#
+# match_thresh 0.8 -> 0.9: the default dropped a vehicle's track on small
+# frame-to-frame box shifts (and a detector that boxes the same object
+# slightly differently from frame to frame) and started a new ID mid-zone,
+# so the entry crossing and the exit crossing landed on different IDs and
+# FR-12 recorded nothing. Measured over five clips (2117 frames): unique IDs
+# 112 -> 57, tracks under 5 frames 32 -> 7, ID hand-offs 15 -> 2, with no
+# frame-to-frame box jumps (no sign of two different vehicles being merged).
+# 0.95 went further but only to the edge of "match almost anything".
+#
+# track_buffer and new_track_thresh were tried and left alone: a longer
+# buffer changed nothing, and a higher new_track_thresh cost ~15% of
+# detections (far-field vehicles start low-confidence).
+
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.25
+track_buffer: 30
+match_thresh: 0.9
+fuse_score: True
