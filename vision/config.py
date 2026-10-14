@@ -39,6 +39,14 @@ YOLO_RAW_CONFIDENCE = 0.10
 # gain on vehicle-sized objects.
 DEFAULT_INFERENCE_SIZE = 640
 
+# NMS IoU threshold passed to YOLO. Ultralytics' default (0.7) lets two
+# overlapping boxes on one object through (rider+motorcycle, or a box on the
+# object behind a car); ByteTrack then treats the second box as a new vehicle
+# and the track ID flips. At 0.5, duplicate box pairs over five clips fell
+# from 324 to 1 and ID hand-offs from 15 to 10; lower (0.4-0.45) starts to
+# cost real detections for little extra gain.
+NMS_IOU_THRESHOLD = 0.5
+
 # Ground-contact-point trail length for the M0.3 tracking-stability check
 # (scripts/test_tracking.py). 30 points at the validation clip's 30fps is
 # about 1 second of recent movement -- long enough to see whether a track's
