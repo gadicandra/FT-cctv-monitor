@@ -135,6 +135,11 @@ class _PendingTrack:
     # detected every frame but never geometrically reached the other line"
     # (last_seen stays right up against the current frame).
     last_seen_frame: int = 0
+    # True when this ID's very first detection was already past the entry
+    # line (on the exit line's side of it). Such a track can never record an
+    # entry crossing, however well it is tracked afterwards -- usually
+    # because the vehicle was too small/far to be detected any earlier.
+    born_past_entry: bool = False
 
 
 class SpeedEstimator:
@@ -198,6 +203,7 @@ class SpeedEstimator:
                 vehicle_class=vehicle_class,
                 last_seen_frame=frame_index,
                 last_confidence=confidence,
+                born_past_entry=self._is_past_entry(ground_contact_point),
             )
             return None
         if track.completed:
@@ -272,6 +278,16 @@ class SpeedEstimator:
             status=status,
         )
 
+    def _is_past_entry(self, point: Point) -> bool:
+        """Whether a point is already on the exit line's side of the entry
+        line. A point exactly on the entry line counts as not past it."""
+        exit_midpoint = (
+            (self.exit_line[0][0] + self.exit_line[1][0]) / 2,
+            (self.exit_line[0][1] + self.exit_line[1][1]) / 2,
+        )
+        side = _orientation(*self.entry_line, point)
+        return side != 0 and side == _orientation(*self.entry_line, exit_midpoint)
+
     def _expire_timed_out_tracks(self, current_frame_index: int) -> None:
         """FR-12: a track that crossed one line but never reaches the other
         within timeout_frames is discarded -- no record, ever, for that pass.
@@ -305,14 +321,21 @@ class SpeedEstimator:
             # reporting this ID well before timeout -- the actual signature
             # of a lost/switched ID.
             confidence_str = f"{track.last_confidence:.2f}" if track.last_confidence is not None else "unknown"
+            born_past_entry_note = (
+                " This ID was first detected AFTER the entry line, so its entry crossing could never "
+                "be seen -- usually the vehicle was too small/far to detect any earlier; if this is "
+                "frequent, move the entry line closer to the camera."
+                if track.born_past_entry else ""
+            )
             logger.warning(
                 "Track %s timed out: crossed the %s line %s frames ago, was last actually detected "
                 "%s frames ago (confidence %s at that point) -- no speed record (FR-12). A large "
                 "'last detected' gap means the tracker lost/switched this ID early (e.g. a fast-moving "
                 "vehicle); a small one means this ID was tracked the whole time but never reached the "
                 "other line. A confidence value close to this class's threshold suggests motion blur "
-                "pushed detection below it; a comfortably high one points elsewhere (occlusion, leaving frame).",
+                "pushed detection below it; a comfortably high one points elsewhere (occlusion, leaving frame).%s",
                 track_id, crossed_line, current_frame_index - pending_since, frames_since_last_seen, confidence_str,
+                born_past_entry_note,
             )
             del self._tracks[track_id]
             self.timed_out_tracks.append(track_id)
