@@ -150,6 +150,30 @@ class TestSpeedEstimator(unittest.TestCase):
         self.assertIn("Track 11 timed out: crossed the entry line 51 frames ago, "
                       "was last actually detected 1 frames ago (confidence unknown at that point)", messages)
 
+    def test_timeout_log_flags_a_track_first_detected_past_the_entry_line(self) -> None:
+        """A vehicle first detected after the entry line can only ever cross
+        exit; the timeout warning must say so, since the fix (moving the entry
+        line) is different from that for a lost ID. One first detected before
+        the entry line must not get the note."""
+        est = SpeedEstimator(ENTRY_LINE, EXIT_LINE, zone_distance_m=22, video_fps=30, timeout_frames=50)
+
+        # Track 20: first detected at y=150, already past the entry line (y=100).
+        est.update(20, (100, 150), 10)
+        est.update(20, (100, 290), 11)
+        est.update(20, (100, 310), 12)  # crosses exit, never saw entry
+
+        # Track 21: first detected at y=50, before the entry line, then
+        # crosses entry and goes silent.
+        est.update(21, (100, 50), 10)
+        est.update(21, (100, 110), 11)
+
+        with self.assertLogs("vision.speed.line_crossing", level="WARNING") as cm:
+            est.update(99, (999, 999), 80)
+
+        by_track = {line.split("Track ")[1].split(" ")[0]: line for line in cm.output}
+        self.assertIn("first detected AFTER the entry line", by_track["20"])
+        self.assertNotIn("first detected AFTER the entry line", by_track["21"])
+
     def test_speed_outside_plausibility_window_is_flagged_implausible(self) -> None:
         est = SpeedEstimator(ENTRY_LINE, EXIT_LINE, zone_distance_m=22, video_fps=30)
         self.assertIsNone(est.update(5, (100, 90), 100))
