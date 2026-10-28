@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Scheduled database backup.
 
 Takes a consistent snapshot of the SQLite database via sqlite3's own

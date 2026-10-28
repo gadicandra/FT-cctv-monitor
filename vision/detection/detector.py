@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """YOLO vehicle detector, filtered to the enabled vehicle classes only (FR-09,
 vision/config.py)."""
 from dataclasses import dataclass

@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Unit tests for RTSPCapture (FR-24): reconnect/backoff and credential
 redaction, exercised against a fake stream -- no real camera involved.
 """

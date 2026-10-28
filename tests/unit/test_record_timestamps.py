@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Timestamps on speed records: stored as naive UTC, served with a "Z" so a
 browser can show them in the viewer's local time, and filters accept either
 a bare or an offset-qualified value."""

@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Unit tests for the RTSP branch of capture_reference_frame (FR-05 + FR-24).
 
 Uses a fake RTSPCapture -- no real network/camera involved. The live

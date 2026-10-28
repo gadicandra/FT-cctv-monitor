@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Interactive frame-by-frame manual ground-truth tool (M0.5, PRD Section 17.1
 stopwatch-fallback ground truth).
 

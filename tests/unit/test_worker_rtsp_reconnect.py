@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Unit test for CVWorker's RTSP-outage status bookkeeping (FR-24).
 
 Doesn't load a real model or open a real capture -- _process_loop is

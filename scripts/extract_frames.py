@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Save representative frames from a video to outputs/frames/ for visual review.
 
 Used to sanity-check footage (camera stability, angle, road geometry) before

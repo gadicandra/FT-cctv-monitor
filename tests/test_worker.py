@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Smoke test for backend.app.services.worker.CVWorker (FR-22/FR-23).
 
 Runs the real DTNTF config against the real model and video file -- this is

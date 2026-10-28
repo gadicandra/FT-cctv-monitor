@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Interactive tool to pick calibration points on a video frame.
 
 Displays one frame and lets the admin click, in 3 stages:

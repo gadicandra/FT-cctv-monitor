@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Offline tracking pipeline: read a video, detect and track vehicles frame
 by frame, annotate, and display and/or write the result.
 

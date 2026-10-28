@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Bridge for FR-05 reference-frame capture.
 
 backend/app/api/ must never import vision/ directly (FR-23) -- this module

@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Accuracy evaluation against ground truth (PRD Section 17, M0.5).
 
 Matches ground-truth vehicles (scripts/manual_ground_truth.py output) to

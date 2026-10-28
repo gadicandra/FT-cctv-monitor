@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Shared helper for integration tests against protected endpoints.
 
 Every endpoint except /api/auth/* and /api/health now requires a logged-in

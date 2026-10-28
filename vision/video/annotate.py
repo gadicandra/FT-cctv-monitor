@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Draw detection boxes, class labels, and confidence onto a frame."""
 import cv2
 import numpy as np

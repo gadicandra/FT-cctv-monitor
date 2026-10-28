@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Camera CRUD and control endpoints (FR-01, FR-03, FR-04, FR-22).
 
 Thin routers only: this module talks to the DB and to WorkerManager and

@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """FR-22 lifecycle hard gate (M1.1 Definition of Done, PRD Section 20):
 20 start/stop cycles must leak no threads or file descriptors.
 

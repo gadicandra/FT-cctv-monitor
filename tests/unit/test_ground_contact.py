@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Unit tests for the ground-contact point calculation (FR-11, M0.3 hard-gate
 definition of done -- PRD Section 20)."""
 import unittest

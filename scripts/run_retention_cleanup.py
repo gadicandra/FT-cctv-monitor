@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Scheduled retention cleanup (FR-17).
 
 Deletes snapshot files and speed_records rows past their configured

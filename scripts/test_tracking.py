@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Verify tracking on a short segment before running it over a full video.
 
 M0.3 scope: a fixed-length segment test only. No full-video loop (that is

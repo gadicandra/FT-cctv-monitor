@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Ground-plane calibration: image-to-metric homography (FR-06) and
 measurement-zone distance (FR-08)."""
 import cv2
