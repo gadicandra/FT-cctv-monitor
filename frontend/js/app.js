@@ -43,7 +43,12 @@ function renderCameras() {
     grid.innerHTML = '';
 
     if (currentCameras.length === 0) {
-        grid.innerHTML = '<div class="card"><p class="subtitle">No cameras registered yet.</p></div>';
+        grid.innerHTML = `<div class="card empty-card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>
+            <h3>No cameras registered yet</h3>
+            <p class="subtitle">Add a camera, calibrate it, then start monitoring vehicle speed.</p>
+            <button class="btn btn-primary" onclick="showAddCameraModal()">Add your first camera</button>
+        </div>`;
         return;
     }
 
