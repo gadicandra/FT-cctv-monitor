@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """FR-05 reference-frame capture: POST/GET /api/cameras/{id}/calibrations/reference-frame.
 
 Runs against the real FastAPI app and a real video file, like

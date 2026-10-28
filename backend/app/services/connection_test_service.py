@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """FR-02: test a camera's connection before saving it.
 
 Uses ffprobe as a subprocess (same tool scripts/inspect_video.py already

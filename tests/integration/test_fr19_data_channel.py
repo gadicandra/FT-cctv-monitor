@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """FR-19 hard gate: video and data channels must be independent.
 
 PRD Section 6.6 acceptance: "Disabling or failing the video stream has no

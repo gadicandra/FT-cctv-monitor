@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Read frames from a local video file or an RTSP stream.
 
 RTSP sources and reconnection handling are FR-24 (M1.6) -- see

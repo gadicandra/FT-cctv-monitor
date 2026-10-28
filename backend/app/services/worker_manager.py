@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """WorkerManager: the API <-> vision/ bridge (FR-22/FR-23).
 
 This is the only class backend/app/api/ may import to reach the CV

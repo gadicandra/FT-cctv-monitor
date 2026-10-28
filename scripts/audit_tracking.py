@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """M0.3 hard-gate audit: run tracking over a full video and report per-track
 statistics plus heuristic flags for likely ID switches.
 

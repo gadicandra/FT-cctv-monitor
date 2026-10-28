@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Simple in-memory login rate limiter (PRD Section 15.2: "Rate-limit the
 login endpoint").
 

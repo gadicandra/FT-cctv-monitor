@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Inspect every video in datasets/videos/ for FR-13 timing correctness.
 
 FR-13 computes elapsed time for file sources as frame_index / fps. If

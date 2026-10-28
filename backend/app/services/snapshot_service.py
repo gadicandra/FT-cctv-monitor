@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Overspeed snapshot storage (FR-16) and retention (FR-17).
 
 Snapshots live outside the repository and outside the web root (FR-16) --

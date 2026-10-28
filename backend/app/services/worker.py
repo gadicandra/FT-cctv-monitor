@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """CVWorker: owns one camera's long-lived processing loop (FR-22/FR-23).
 
 This is the only module under backend/ allowed to import from vision/ --

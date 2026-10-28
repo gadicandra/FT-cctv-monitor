@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Login rate limiting through the real HTTP endpoint (PRD Section 15.2)."""
 import unittest
 

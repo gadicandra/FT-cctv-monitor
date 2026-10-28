@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Pure diagnosis tool (M0.5): print/inspect one track's ground-contact
 points and line-crossing decisions frame by frame, and dump a range of
 annotated JPEGs, so a human can visually cross-check the pipeline's crossing

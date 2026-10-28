@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Read a video file frame by frame via vision.video.capture.VideoFileCapture.
 
 Either displays frames in a window (--display, quit with 'q') or writes them

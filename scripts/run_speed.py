@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Offline speed-estimation pipeline: read a camera config, run M0.2/M0.3
 detection + tracking, feed ground-contact points into line-crossing speed
 estimation (FR-12/FR-13), annotate, and write speed records to CSV.

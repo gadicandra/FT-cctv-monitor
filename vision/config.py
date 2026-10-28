@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Shared configuration for the vision pipeline: class IDs, thresholds, model paths.
 
 CLAUDE.md: configurable values live here or in CLI arguments, never hardcoded

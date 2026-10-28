@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Bridge between the calibration API and vision/'s pure-CV homography math.
 
 backend/app/api/ must never import vision/ directly (FR-23,

@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Speed-records data endpoint (FR-20: table and filtering).
 
 Thin router only: reads through WorkerManager, nothing else. Must never

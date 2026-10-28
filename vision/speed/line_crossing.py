@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Line-crossing speed estimation (FR-12).
 
 FR-13, timing source correctness: for file sources, elapsed time is

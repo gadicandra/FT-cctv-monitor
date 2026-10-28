@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Unit tests for FR-02 camera connection testing.
 
 RTSP cases mock subprocess.run with the exact stderr text/behavior

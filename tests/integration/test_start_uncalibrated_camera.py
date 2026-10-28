@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """FR-22 regression test: starting an uncalibrated camera must return 409.
 
 This was an M1.1 known issue (CalibrationError swallowed into worker

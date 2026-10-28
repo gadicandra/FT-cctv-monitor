@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """FastAPI app factory (FR-22/FR-23).
 
 Owns the one WorkerManager instance for this process and hands it to

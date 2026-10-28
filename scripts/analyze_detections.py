@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Analyze the per-class confidence distribution of YOLO detections on a video,
 and save the lowest-confidence crops so a human can judge whether they are
 real vehicles or false positives.

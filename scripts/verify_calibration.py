@@ -1,3 +1,4 @@
+# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 """Verify a camera calibration config: FR-06 homography reprojection error
 and FR-08 measurement-zone distance. Run this before a calibration is trusted
 for speed estimation -- it does not modify or save anything.
