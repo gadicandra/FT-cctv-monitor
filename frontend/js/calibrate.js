@@ -1,3 +1,4 @@
+// Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 // FR-05/FR-06/FR-08 calibration wizard: capture a reference frame, click a
 // ground-plane quadrilateral (FAR-LEFT, FAR-RIGHT, NEAR-RIGHT, NEAR-LEFT --
 // the exact order vision/calibration/homography.py requires), then an entry

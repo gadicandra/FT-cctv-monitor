@@ -1,3 +1,4 @@
+// Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
 // Shared UI behaviour: theme toggle (dark/light), the mobile sidebar
 // drawer, and fullscreen toggle for video panels. The initial theme
 // itself is set by an inline script in <head> (before first paint, to
