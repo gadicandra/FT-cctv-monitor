@@ -54,3 +54,11 @@ This installs the versions pinned in `pyproject.toml`. Since torch is
 already installed from step 1, pip will leave it alone rather than
 resolving its own default build.
 
+
+## Hak cipta dan lisensi
+
+Hak Cipta (c) 2026 [ZaiskyDNA](https://github.com/ZaiskyDNA). Seluruh hak
+dilindungi -- lihat `LICENSE`. Komponen pihak ketiga (termasuk Ultralytics
+YOLO yang berlisensi AGPL-3.0) tetap di bawah lisensinya sendiri; lihat
+`THIRD_PARTY_NOTICES.md`. Persiapan pendaftaran hak cipta (program komputer,
+DJKI): `docs/hak_cipta/panduan_pendaftaran.md`.
