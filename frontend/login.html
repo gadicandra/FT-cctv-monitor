@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart CCTV — Log in</title>
     <link rel="stylesheet" href="/css/style.css">
-    <script>(function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.setAttribute('data-theme',t);})();</script>
+    <script>(function(){var t=localStorage.getItem('theme')||('light');document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
     <div class="auth-shell">
@@ -40,6 +40,7 @@
                 No account yet? Create one on the server with <code>scripts/create_admin.py</code>.
             </p>
         </div>
+        <p class="auth-copy">&copy; 2026 <a href="https://github.com/ZaiskyDNA" target="_blank" rel="noopener">ZaiskyDNA</a> &middot; Hak cipta dilindungi.</p>
     </div>
 
     <script src="/js/api.js"></script>
