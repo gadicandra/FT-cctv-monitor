@@ -1,5 +1,103 @@
 # Progress log
 
+## Operations, Speed Records tooling, tracker tuning, brand UI, copyright (2026-10-07 to 2026-11-02)
+
+Work done after the M1.6 live-camera calibration. None of it is a new PRD
+milestone; all of it is on `main`. Measured numbers below come from the
+test clips (`Video_DTNTF_3/4`) and have **not** been confirmed on the live
+camera.
+
+### Operations (2026-10-07)
+- **SQLite WAL mode** and a configurable database path
+  (`SMART_CCTV_DB_PATH`, default `backend/smart_cctv.db`) in
+  `backend/app/db/database.py`, so the worker writing records no longer
+  blocks API reads.
+- **`scripts/backup_database.py`**: consistent snapshot via sqlite3's
+  `.backup()` API (a plain file copy could miss data still in the WAL
+  file). Backups go to `SMART_CCTV_BACKUP_DIR` (default
+  `~/.smart-cctv-monitor/db-backups`), older than 30 days are deleted.
+  Not self-scheduling; needs a cron entry.
+- `docs/quickstart.md` rewritten for the auth/RTSP/DB state;
+  `docs/deployment_plan.docx` added.
+
+### Speed Records page
+- **Filters**: speed range (min/max) in addition to camera, class,
+  overspeed-only and From/To.
+- **Snapshot ZIP download** (`GET /api/speed-records/snapshots.zip`,
+  `.../snapshots-count`): bundles the snapshots matching the filters,
+  capped at 500. Only overspeed records have a snapshot (FR-16).
+- **Delete** (`DELETE /api/speed-records`): deletes the records matching
+  the current filters plus their snapshot files; with no filter it deletes
+  everything. The button reads "Delete filtered" / "Delete all" and the
+  confirm dialog shows the exact count. Invalid filter -> 422 before
+  anything is deleted.
+- **Export Excel** (`GET /api/speed-records/export.xlsx`): columns
+  ID, CAMERA, DATE, TIME, CLASS, SPEED, STATUS for the filtered records.
+  Written by `backend/app/services/xlsx_export.py` with the standard
+  library only (no new dependency; switch to openpyxl if formulas/charts
+  are ever needed). Date/time use the browser's UTC offset
+  (`tz_offset_minutes`) so the sheet matches the table. Capped at 100000
+  rows.
+- **Record timestamps**: the worker now stores `entry_timestamp` /
+  `exit_timestamp` (naive UTC; exit = save time, entry = exit minus
+  elapsed). The API serves them with a trailing `Z`; filters accept
+  offsets. They come from the server clock, not the camera's on-screen
+  clock. **Records created before 2026-10-13 have no timestamps** (shown
+  as "—"); a backfill from `created_at` was offered but not done.
+- Login page: show/hide password toggle.
+
+### Tracker stability (2026-10-14)
+- `vision/config.py` `NMS_IOU_THRESHOLD = 0.5` and the new
+  `configs/tracker/bytetrack.yaml` (stock ByteTrack keys with
+  `match_thresh` 0.8 -> 0.9); `VehicleTracker` uses both by default.
+- Measured over 5 clips / 2117 frames: duplicate box pairs 324 -> 1,
+  ID hand-offs 15 -> 2, unique IDs 112 -> 57, short tracks 32 -> 7. Class
+  flips on a track went 1 -> 4 (label only; speed keys off the ID). End to
+  end with calibration: `Video_DTNTF_3` completed 1 -> 2, `Video_DTNTF_4`
+  12 -> 17; speeds unchanged.
+- Tried and rejected: larger `track_buffer`, `new_track_thresh` 0.35
+  (-15% detections), `agnostic_nms`, `imgsz` 960/1280 (19/10 fps, below
+  the camera's 24 fps), `match_thresh` 0.95, ROI cropping.
+- **Processing FPS must stay >= the camera's FPS**: on `Video_DTNTF_4`
+  completed passes fell 17 @24fps -> 4 @12fps -> 2 @8fps. Do not raise
+  `imgsz` or the model size on CPU-only hardware.
+
+### Timeout diagnostics (2026-10-08, 2026-10-16)
+- A track that crossed one line but never the other logs a WARNING with
+  how long ago it was last detected and its confidence then.
+- If the track was first detected *after* the entry line, the warning says
+  so. Those vehicles can only ever cross the exit line, so the fix is to
+  move the entry line closer to the camera, not to tune the tracker. In
+  the test clip 7 of 7 exit-first drops were of this kind (small far-field
+  vehicles first detected past the line).
+- Live camera 305: entry line is the user's decision to redraw in the
+  calibration wizard (no new measurement needed). On `Video_DTNTF_4`,
+  shifting it 15% toward the exit line gave 23 completed passes, but a
+  shorter zone raises timing-quantisation error, and a 30% shift made
+  `Video_DTNTF_3` worse. Shift modestly and watch the new WARNINGs.
+
+### UI (2026-10-28)
+- New palette replaces the earlier black/white/yellow/dark-navy scheme:
+  navy `#01416B`, yellow `#FDD402`, grey `#D9D9D9`, white `#FFFFFF`,
+  text black. **Light theme is now the default** (navy sidebar); a navy
+  dark theme stays behind the toggle. Yellow is never used for text on
+  white (navy `--accent-text` instead).
+- Polish layer: sidebar icons, shadows, page-enter animation, sticky
+  table header with striped rows, focus rings, larger touch targets on
+  mobile, guided empty state on the Cameras page.
+
+### Copyright preparation (2026-10-28)
+- `LICENSE` (all rights reserved, UU 28/2014, holder `ZaiskyDNA`),
+  `THIRD_PARTY_NOTICES.md` (licenses read from installed package
+  metadata; Ultralytics is AGPL-3.0), a copyright header in every
+  `.py`/`.js`/`.css`/`.html` file, and a copyright line in the sidebar and
+  login page.
+- `docs/hak_cipta/panduan_pendaftaran.md`: registration checklist and a
+  draft work description. **Open decisions**: who the copyright holder is
+  (campus vs. author), legal name for the DJKI form, licence choice, and
+  the AGPL question before any distribution. Verify current DJKI
+  requirements on the official site; this is not legal advice.
+
 ## Admin UI redesign + speed-limit quick-edit (2026-09-30)
 
 The person asked for the Admin UI to look less templated/AI-generated,
