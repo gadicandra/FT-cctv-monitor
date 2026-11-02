@@ -139,6 +139,20 @@ the crontab of whichever user runs the app:
 0 3 * * * cd /path/to/smart-cctv-monitor && /path/to/.venv/bin/python scripts/run_retention_cleanup.py >> /var/log/smart-cctv-retention.log 2>&1
 ```
 
+### Database backup
+
+The database runs in WAL mode, so back it up with the script, not a plain
+file copy (which can miss data still in the WAL file). It also does not
+schedule itself:
+
+```
+# Daily at 2am; keeps 30 days in ~/.smart-cctv-monitor/db-backups
+0 2 * * * /path/to/.venv/bin/python /path/to/smart-cctv-monitor/scripts/backup_database.py
+```
+
+`SMART_CCTV_DB_PATH` moves the database and `SMART_CCTV_BACKUP_DIR` the
+backups; set them in the environment of both the app and the cron job.
+
 ## 6. Network placement
 
 PRD Section 15.2: "Cameras should sit on a network segment not routable

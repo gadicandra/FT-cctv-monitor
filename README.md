@@ -2,6 +2,16 @@
 
 See `PRD.md` for the specification and `CLAUDE.md` for project conventions.
 
+Estimates vehicle speed from CCTV video: YOLO11n detection + ByteTrack
+tracking, homography calibration, and timing between two reference lines.
+FastAPI + SQLite backend, vanilla HTML/CSS/JS admin UI (cameras, calibration
+wizard, live view, speed records with filters, snapshot ZIP and Excel
+export, retention settings). Not yet validated against GPS ground truth, so
+do not quote accuracy figures (see `CLAUDE.md`, "Calibration debt").
+
+Docs: `docs/quickstart.md` (run locally), `docs/pilot_deployment_guide.md`
+(server), `docs/calibration_guide.md`, `docs/progress.md` (history).
+
 ## Environment setup
 
 Python 3.11 or 3.12 required (not 3.13).

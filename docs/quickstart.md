@@ -119,6 +119,10 @@ see `CLAUDE.md`).
 4. **Start monitoring** on the Cameras page, then check **Live View** for
    the annotated stream and **Speed Records** for results as vehicles
    complete the measurement zone.
+   On Speed Records you can filter, download the matching snapshots as a
+   ZIP, export the matching rows to Excel (**Export Excel**), or delete
+   them (the delete button follows the active filters; with no filter it
+   deletes every record).
 
 ### Using `/docs` instead of the UI
 
