@@ -115,6 +115,33 @@ work on a plain `<div>` in every browser); and a speed-limit quick-edit
 on the Cameras page (`PUT /api/cameras/{id}` already supported this --
 the UI control was the only thing missing). See `docs/progress.md`.
 
+### Since the M1.6 calibration (2026-10-07 to 2026-11-02)
+
+Full detail in `docs/progress.md`. Summary, so nobody has to rediscover it:
+- **Speed Records page** now has speed-range filters, a snapshot ZIP
+  download, an Excel export (`/api/speed-records/export.xlsx`, stdlib
+  writer, no new dependency) and a delete button that follows the active
+  filters (no filter = deletes everything, with a count in the confirm
+  dialog). Records now carry `entry_timestamp`/`exit_timestamp` (UTC, from
+  the server clock); records older than 2026-10-13 have none.
+- **Operations**: SQLite runs in WAL mode; `SMART_CCTV_DB_PATH` moves the
+  database; `scripts/backup_database.py` needs its own cron entry.
+- **Tracker** is tuned via `configs/tracker/bytetrack.yaml` and
+  `NMS_IOU_THRESHOLD` (measured on test clips only, not yet on the live
+  camera). Processing FPS must stay at or above the camera's FPS -- do not
+  raise `imgsz`/model size on CPU-only hardware.
+- **Timeout WARNINGs** say when a track was first detected past the entry
+  line; the remedy for those is redrawing the entry line closer to the
+  camera, a decision for the person, not a tracker change.
+- **UI palette** is now navy `#01416B` / yellow `#FDD402` / grey `#D9D9D9` /
+  white with black text, light theme by default (this supersedes the
+  earlier "black/white/yellow/dark-navy, dark by default" description
+  above). `frontend/css/style.css` holds the tokens.
+- **Copyright**: `LICENSE`, `THIRD_PARTY_NOTICES.md`, and a header line in
+  every source file. New source files should carry the same header
+  (`Hak Cipta (c) 2026 ZaiskyDNA ... Lihat LICENSE.`). Registration
+  decisions are tracked in `docs/hak_cipta/panduan_pendaftaran.md`.
+
 **Explicitly out of scope. Do not implement these, even partially, even if it seems trivial or helpful:**
 - FR-26 (role-based authorization / operator vs supervisor roles) — M2.
   `get_current_user` only proves *a* valid admin is logged in; it does not
