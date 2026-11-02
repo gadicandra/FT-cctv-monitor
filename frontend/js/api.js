@@ -141,6 +141,17 @@ class ApiClient {
         return `${API_BASE}/speed-records/snapshots.zip?${params.toString()}`;
     }
 
+    // Same direct-navigation download as the ZIP (spreadsheet of records).
+    static exportXlsxUrl(filters = {}) {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                params.set(key, value);
+            }
+        });
+        return `${API_BASE}/speed-records/export.xlsx?${params.toString()}`;
+    }
+
     // Irreversible: deletes every speed record matching the filters (and
     // its snapshot file) -- every record at all when no filter is set.
     // Callers must confirm with the person before calling this.

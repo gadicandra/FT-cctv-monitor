@@ -54,6 +54,10 @@
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
                     Download snapshots (ZIP)
                 </button>
+                <button class="btn" id="exportXlsxBtn" onclick="exportRecordsXlsx()" title="Downloads the records matching the current filters as an Excel spreadsheet (ID, camera, date, time, class, speed, status).">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>
+                    Export Excel
+                </button>
                 <button class="btn" onclick="applyFilters()">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6M3 22v-6h6M3.5 9a8.5 8.5 0 0 1 14.7-4.9M20.5 15a8.5 8.5 0 0 1-14.7 4.9"/></svg>
                     Refresh
@@ -211,6 +215,21 @@
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = originalLabel;
+            }
+        }
+
+        async function exportRecordsXlsx() {
+            const filters = currentFilterParams();
+            try {
+                const { total } = await ApiClient.getSpeedRecords({ ...filters, page: 1, page_size: 1 });
+                if (total === 0) {
+                    alert('No speed records match the current filters.');
+                    return;
+                }
+                // Browser offset lets the server write local date/time, as the table shows.
+                window.location.href = ApiClient.exportXlsxUrl({ ...filters, tz_offset_minutes: new Date().getTimezoneOffset() });
+            } catch (e) {
+                alert(e.message);
             }
         }
 

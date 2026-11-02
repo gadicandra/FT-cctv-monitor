@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, Response
 from backend.app.api.dependencies import get_current_user, get_worker_manager
 from backend.app.db.models import User
 from backend.app.services.worker_manager import WorkerManager
+from backend.app.services.xlsx_export import build_xlsx
 
 # Pilot-scope auth (M1.6 addendum): see cameras.py's router for the
 # reasoning -- speed records are not public.
@@ -35,6 +36,12 @@ MAX_PAGE_SIZE = 200
 # overspeed records), but a filter matching the whole table's history
 # shouldn't be allowed to build an unbounded ZIP in memory.
 MAX_ZIP_SNAPSHOTS = 500
+
+# Excel's hard limit is ~1M rows; this keeps one export from building a
+# huge workbook in memory. Hit it -> narrow the filters.
+MAX_EXPORT_ROWS = 100_000
+
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _filtered_speed_records_query(
@@ -217,6 +224,70 @@ def download_speed_record_snapshots_zip(
     return Response(
         content=buffer.getvalue(),
         media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/speed-records/export.xlsx")
+def export_speed_records_xlsx(
+    camera_id: int | None = None,
+    vehicle_class: str | None = None,
+    overspeed_only: bool = False,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    speed_min: float | None = None,
+    speed_max: float | None = None,
+    tz_offset_minutes: int = 0,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Spreadsheet of every speed record matching the filters: ID, camera,
+    date, time, class, speed, status -- the same columns the table shows.
+
+    Timestamps are stored in UTC; the browser sends its own offset
+    (JS getTimezoneOffset(), minutes UTC minus local) so the sheet shows
+    the same local date/time as the table instead of UTC.
+    """
+    from backend.app.db.models import SpeedRecord
+
+    if not -14 * 60 <= tz_offset_minutes <= 14 * 60:
+        raise HTTPException(status_code=422, detail="tz_offset_minutes must be within +-840")
+
+    query = _filtered_speed_records_query(
+        db, camera_id, vehicle_class, overspeed_only, start_time, end_time, speed_min, speed_max
+    )
+    total = query.count()
+    if total == 0:
+        raise HTTPException(status_code=404, detail="No speed records match these filters")
+    if total > MAX_EXPORT_ROWS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{total} records match these filters, more than the {MAX_EXPORT_ROWS} one export can hold -- narrow the filters first",
+        )
+
+    offset = datetime.timedelta(minutes=tz_offset_minutes)
+    rows = []
+    for rec, cam_name in query.order_by(SpeedRecord.id.desc()).all():
+        local = rec.exit_timestamp - offset if rec.exit_timestamp else None
+        rows.append([
+            rec.id,
+            cam_name,
+            local.strftime("%Y-%m-%d") if local else "",
+            local.strftime("%H:%M:%S") if local else "",
+            rec.vehicle_class.capitalize(),
+            round(rec.speed_kmh, 2),
+            "Overspeed" if rec.is_overspeed else "OK",
+        ])
+
+    content = build_xlsx(
+        "Speed Records",
+        ["ID", "CAMERA", "DATE", "TIME", "CLASS", "SPEED", "STATUS"],
+        rows,
+        [8, 24, 12, 10, 12, 10, 12],
+    )
+    filename = f"speed-records-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}.xlsx"
+    return Response(
+        content=content,
+        media_type=XLSX_MEDIA_TYPE,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
