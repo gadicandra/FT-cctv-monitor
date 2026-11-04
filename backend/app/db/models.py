@@ -64,9 +64,17 @@ class Camera(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
+    # FR-27: a helmet camera is a portal camera (MSK | KEL). NULL = a speed
+    # camera. One camera row is one analytic: a portal used for both would be
+    # registered twice, since the two need different streams (4K vs. the
+    # speed pipeline's 720p) and different set-up.
+    helmet_portal = Column(String, nullable=True)
+
     calibrations = relationship("Calibration", back_populates="camera")
     sessions = relationship("ProcessingSession", back_populates="camera")
     speed_records = relationship("SpeedRecord", back_populates="camera")
+    helmet_sessions = relationship("HelmetSession", back_populates="camera")
+    helmet_violations = relationship("HelmetViolation", back_populates="camera")
 
 
 class Calibration(Base):
@@ -141,3 +149,58 @@ class SpeedRecord(Base):
     camera = relationship("Camera", back_populates="speed_records")
     session = relationship("ProcessingSession", back_populates="speed_records")
     calibration = relationship("Calibration", back_populates="speed_records")
+
+
+class HelmetSession(Base):
+    """A helmet-detection run (FR-27). Kept apart from processing_sessions,
+    which carries a NOT NULL calibration_id: helmet cameras have lane
+    polygons, not a homography calibration."""
+    __tablename__ = "helmet_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    camera_id = Column(Integer, ForeignKey("cameras.id"), nullable=False)
+    portal = Column(String, nullable=False)
+    model_version = Column(String, nullable=False)
+    started_at = Column(DateTime, default=datetime.datetime.utcnow)
+    stopped_at = Column(DateTime, nullable=True)
+    stop_reason = Column(String, nullable=True)
+    frames_processed = Column(Integer, default=0)
+    avg_fps = Column(Float, nullable=True)
+
+    camera = relationship("Camera", back_populates="helmet_sessions")
+    violations = relationship("HelmetViolation", back_populates="session")
+
+class HelmetViolation(Base):
+    """One rider without a helmet (FR-28/FR-29). Compliant riders are never
+    stored. `model_version` and `vote_ratio` are denormalised for the same
+    reason speed_records carries applied_speed_limit_kmh: they record what
+    decided this case, so a later model can never rewrite history."""
+    __tablename__ = "helmet_violations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    camera_id = Column(Integer, ForeignKey("cameras.id"), nullable=False)
+    session_id = Column(Integer, ForeignKey("helmet_sessions.id"), nullable=False)
+
+    # Unique within a session only -- never a person's identity.
+    moto_track_id = Column(Integer, nullable=False)
+    rider_track_id = Column(Integer, nullable=False)
+    lane = Column(String, nullable=False)
+    role = Column(String)  # rider | passenger -- a hint, never a basis for sanction
+    detection_confidence = Column(Float)
+    vote_ratio = Column(Float)
+    n_frames = Column(Integer)
+    model_version = Column(String, nullable=False)
+    captured_at = Column(DateTime)
+
+    head_path = Column(String, nullable=True)
+    subject_path = Column(String, nullable=True)
+    context_path = Column(String, nullable=True)
+
+    # FR-30: pending | confirmed | rejected. A review never edits the detection.
+    review_status = Column(String, default="pending", nullable=False)
+    reviewed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    camera = relationship("Camera", back_populates="helmet_violations")
+    session = relationship("HelmetSession", back_populates="violations")

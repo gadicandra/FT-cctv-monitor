@@ -11,7 +11,8 @@ import datetime
 
 from sqlalchemy.orm import Session
 
-from backend.app.db.models import RetentionSettings, SpeedRecord
+from backend.app.db.models import HelmetViolation, RetentionSettings, SpeedRecord
+from backend.app.services.helmet_evidence_service import delete_expired_helmet_evidence
 from backend.app.services.snapshot_service import (
     DEFAULT_SNAPSHOT_RETENTION_DAYS,
     DEFAULT_SPEED_RECORD_RETENTION_DAYS,
@@ -54,9 +55,16 @@ def run_cleanup(db: Session, now: datetime.datetime | None = None) -> dict:
 
     cutoff = now - datetime.timedelta(days=settings.speed_record_retention_days)
     deleted_speed_records = db.query(SpeedRecord).filter(SpeedRecord.created_at < cutoff).delete()
+
+    # FR-29: helmet evidence shows faces, so it takes the snapshot period,
+    # not the record period; violation rows follow the record period.
+    deleted_helmet_files = delete_expired_helmet_evidence(settings.snapshot_retention_days)
+    deleted_helmet_violations = db.query(HelmetViolation).filter(HelmetViolation.created_at < cutoff).delete()
     db.commit()
 
     return {
         "deleted_snapshot_files": deleted_snapshot_files,
         "deleted_speed_records": deleted_speed_records,
+        "deleted_helmet_evidence_files": deleted_helmet_files,
+        "deleted_helmet_violations": deleted_helmet_violations,
     }

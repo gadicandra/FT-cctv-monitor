@@ -142,6 +142,44 @@ Full detail in `docs/progress.md`. Summary, so nobody has to rediscover it:
   (`Hak Cipta (c) 2026 ZaiskyDNA ... Lihat LICENSE.`). Registration
   decisions are tracked in `docs/hak_cipta/panduan_pendaftaran.md`.
 
+### Helmet violations (PRD v2.1 §6.9, FR-27-FR-30) -- added 2026-11-03
+
+A second analytic for **portal cameras**, sibling of the speed pipeline,
+added on `feature/helmet-violations`. It deliberately shares nothing
+stateful with the speed side:
+
+```
+api/helmet.py -> services/helmet_worker_manager.py -> services/helmet_worker.py -> vision/helmet/
+```
+
+- `vision/helmet/` -- `zones.py` (lane polygons, frame-size check),
+  `associate.py` (head -> rider -> motorcycle incl. passengers, ported 1:1
+  from the SHE project and verified identical on 639 annotated frames),
+  `detector.py` (track, per-rider vote, one violation per track). Pure CV,
+  FR-23 still holds (`tests/test_boundaries.py`).
+- Own tables `helmet_sessions` / `helmet_violations` (migration
+  `b309d8f4e8a7`), own worker slot on `app.state.helmet_worker_manager` --
+  a helmet camera and the speed camera run at the same time.
+- `cameras.helmet_portal` (`MSK` | `KEL` | NULL) marks a helmet camera.
+  Helmet cameras have no calibration; FR-05-FR-08 do not apply. Start
+  returns 409 if the source isn't the zone file's 3840x2160 (High stream).
+- Model `models/helm-v1.pt` (not committed, same rule as yolo11n.pt) and
+  `configs/helmet/zones_*.json` come from the SHE project, which owns
+  training, annotation policy and evaluation. **Do not retrain or retune
+  the model here**; thresholds live in `vision/config.py` (`HELMET_*`).
+- Evidence: `HELMET_EVIDENCE_DIR` (default
+  `~/.smart-cctv-monitor/helmet_evidence/<date>/`), 3 JPEGs per violation,
+  served only via `GET /api/helmet/violations/{id}/evidence/{kind}`.
+- **Shadow mode.** `no_helmet` was validated on 10 boxes / 4 people only.
+  Every violation is `pending` until a person confirms/rejects it; there
+  is no tap-card correlation, so no violation identifies anyone.
+- UI: `frontend/helmet.html` + `js/helmet.js` (control, live MJPEG, table,
+  review, Excel export, filtered delete) and an "Analytic" select in the
+  Add-camera form.
+- Retention: `run_retention_cleanup.py` deletes helmet evidence on the
+  snapshot period (it shows faces) and violation rows on the record period.
+- Not done: ~4 fps on this CPU at stride 2 -- real-time 4K needs a GPU.
+
 **Explicitly out of scope. Do not implement these, even partially, even if it seems trivial or helpful:**
 - FR-26 (role-based authorization / operator vs supervisor roles) — M2.
   `get_current_user` only proves *a* valid admin is logged in; it does not
@@ -151,7 +189,7 @@ Full detail in `docs/progress.md`. Summary, so nobody has to rediscover it:
 - Docker (M2)
 - Statistics/85th-percentile reporting (FR-21, M2.3)
 - indexes beyond what M1 needs (PRD §12.3 defers `speed_records` indexes until ~100k rows), `vehicle_detections`/per-frame storage (PRD §12.3, explicitly excluded from M1)
-- model training or fine-tuning — this project uses pretrained COCO weights only
+- model training or fine-tuning — the speed pipeline uses pretrained COCO weights only. The helmet module (§6.9) loads a custom model trained **elsewhere** (SHE project); training it here is still out of scope
 
 If a task appears to require something from the out-of-scope list, stop and tell me rather than building it.
 

@@ -25,8 +25,10 @@ def main() -> None:
     try:
         result = retention_service.run_cleanup(db)
         print(
-            f"Deleted {result['deleted_snapshot_files']} snapshot file(s) and "
-            f"{result['deleted_speed_records']} speed record(s) past retention."
+            f"Deleted {result['deleted_snapshot_files']} snapshot file(s), "
+            f"{result['deleted_speed_records']} speed record(s), "
+            f"{result['deleted_helmet_evidence_files']} helmet evidence file(s) and "
+            f"{result['deleted_helmet_violations']} helmet violation(s) past retention."
         )
     finally:
         db.close()

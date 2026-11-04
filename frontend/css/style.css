@@ -895,3 +895,6 @@ tbody tr:hover { background: var(--accent-bg); }
 .empty-card svg { width: 44px; height: 44px; color: var(--accent-text); margin-bottom: 0.5rem; }
 .empty-card h3 { margin-bottom: 0; }
 .empty-card .btn { margin-top: 0.75rem; }
+
+/* `hidden` must win over component display rules (.grid-2 is display:grid). */
+[hidden] { display: none !important; }

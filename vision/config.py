@@ -91,3 +91,50 @@ MAX_CONSECUTIVE_RTSP_READ_FAILURES = 10
 # displaced 700+ px over their tracked lifetime, while parked-motorcycle
 # flicker tracks displaced at most ~40px.
 MIN_TRACK_DISPLACEMENT_PX = 100
+
+# --- Helmet violations (PRD §6.9, FR-27/FR-28) -------------------------------
+# Classes of the custom helm-v1 model (trained in the SHE project). Not COCO --
+# kept apart from VEHICLE_CLASS_IDS on purpose so the speed pipeline can never
+# pick these up by accident.
+HELMET_CLASS_IDS: dict[int, str] = {
+    0: "helmet",
+    1: "no_helmet",
+    2: "rider",
+    3: "motorcycle",
+}
+HELMET_CLASS_HELMET, HELMET_CLASS_NO_HELMET, HELMET_CLASS_RIDER, HELMET_CLASS_MOTORCYCLE = 0, 1, 2, 3
+
+# helm-v1 was trained at 1280. Inferring at any other size degrades accuracy
+# silently -- this is not the speed pipeline's 640.
+HELMET_INFERENCE_SIZE = 1280
+
+# Low on purpose: this is what the tracker receives. The decision to record a
+# violation is made later by HELMET_EVENT_CONF + the per-rider vote.
+HELMET_TRACK_CONF = 0.10
+
+# Strongest no_helmet confidence a rider's track must reach to become a
+# violation. 0.40 on the SHE v1 validation set: 7 of 10 violations caught, 1
+# false flag over 173 natural-distribution frames -- and that false flag was a
+# pedestrian, which association removes anyway. Tune from reviewer capacity in
+# shadow mode, not from mAP.
+HELMET_EVENT_CONF = 0.40
+
+# A rider must be seen in at least this many processed frames before a verdict
+# is allowed; fewer is not enough evidence to vote on.
+HELMET_MIN_FRAMES = 8
+
+# Fraction of a rider's frames that must say no_helmet.
+HELMET_MIN_VOTE_RATIO = 0.60
+
+# A track split across two lanes has no lane it can be attributed to -- drop it
+# rather than guess.
+HELMET_MIN_LANE_RATIO = 0.80
+
+# A rider track is closed (and judged) after this many processed frames
+# without being seen.
+HELMET_LOST_AFTER_FRAMES = 15
+
+# Process 1 of every N frames. The portal cameras send 24 fps 4K; yolo26s at
+# 1280 cannot keep up with that on CPU. Raise until processing keeps up, but a
+# rider still needs HELMET_MIN_FRAMES processed frames inside the zone.
+HELMET_FRAME_STRIDE = 2

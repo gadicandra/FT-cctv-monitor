@@ -31,6 +31,7 @@
                 <a href="/" class="active"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8l5-3v14l-5-3"/><rect x="2" y="6" width="13" height="12" rx="2"/></svg>Cameras</a>
                 <a href="/live.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7"/></svg>Live View</a>
                 <a href="/records.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/></svg>Speed Records</a>
+                <a href="/helmet.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15a8 8 0 0 1 16 0"/><path d="M2 15h20v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M12 7v4"/></svg>Helmet Violations</a>
                 <a href="/settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
             </nav>
             <div class="sidebar-footer">
@@ -76,6 +77,15 @@
                     <label>Location</label>
                     <input type="text" name="location" class="form-control" placeholder="e.g. North Campus">
                 </div>
+                <div class="form-group">
+                    <label>Analytic</label>
+                    <select name="helmet_portal" class="form-control" onchange="toggleAnalyticFields(this.form)">
+                        <option value="">Speed monitoring (calibrated road camera)</option>
+                        <option value="MSK">Helmet violations — portal MSK (entry)</option>
+                        <option value="KEL">Helmet violations — portal KEL (exit)</option>
+                    </select>
+                    <p class="form-hint">A helmet camera needs the portal camera's 4K main stream and no calibration; it is run from the Helmet Violations page.</p>
+                </div>
                 <div class="grid-2">
                     <div class="form-group">
                         <label>Source type</label>
@@ -84,7 +94,7 @@
                             <option value="rtsp">RTSP stream</option>
                         </select>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" data-speed-only>
                         <label>Speed limit (km/h)</label>
                         <input type="number" name="speed_limit_kmh" class="form-control" required value="30">
                     </div>
@@ -99,7 +109,7 @@
                     <input type="text" name="credential_ref" class="form-control" placeholder="e.g. DTNTF_RTSP_TOKEN">
                     <p class="form-hint">Name of the environment variable on the server that holds the real RTSP credential. Leave blank for a file source.</p>
                 </div>
-                <div class="grid-2">
+                <div class="grid-2" data-speed-only>
                     <div class="form-group">
                         <label>Direction A label</label>
                         <input type="text" name="direction_a" class="form-control" required placeholder="e.g. masuk">
