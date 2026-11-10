@@ -56,6 +56,14 @@ class WorkerManager:
             if not camera:
                 from fastapi import HTTPException
                 raise HTTPException(status_code=404, detail="Camera not found")
+            if camera.helmet_portal:
+                # A helmet camera has no speed limit and no calibration; it is
+                # started through /api/helmet/start (FR-27), never here.
+                from fastapi import HTTPException
+                raise HTTPException(status_code=409, detail={
+                    "reason": "helmet_camera",
+                    "message": "This is a helmet camera; start it from the Helmet Violations page",
+                })
 
             calibration = db_session.query(Calibration).filter(
                 Calibration.camera_id == camera.id,

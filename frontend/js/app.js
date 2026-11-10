@@ -54,6 +54,26 @@ function renderCameras() {
     }
 
     currentCameras.forEach(cam => {
+        if (cam.helmet_portal) {
+            // PRD §6.9: helmet cameras have lane polygons, not a calibration,
+            // and run on their own worker -- controlled from /helmet.html.
+            const card = document.createElement('div');
+            card.className = 'card camera-card';
+            card.innerHTML = `
+                <h3>${cam.name}</h3>
+                <p class="camera-meta">${cam.location || 'No location set'}</p>
+                <div style="margin-bottom:1rem"><span class="badge badge-muted">Helmet · ${cam.helmet_portal}</span></div>
+                <div class="camera-stats">
+                    <div><span>Portal</span><span class="mono">${cam.helmet_portal}</span></div>
+                    <div><span>Source</span><span class="mono">${cam.source_type}</span></div>
+                </div>
+                <div class="camera-actions">
+                    <a class="btn btn-primary" href="/helmet.html">Open helmet view</a>
+                </div>
+            `;
+            grid.appendChild(card);
+            return;
+        }
         const isRunning = activeWorker && activeWorker.status === 'running' && activeWorker.camera_id === cam.id;
 
         let statusBadge = '<span class="badge badge-muted">Idle</span>';
@@ -120,24 +140,40 @@ function showAddCameraModal() {
     document.getElementById('addCameraModal').classList.add('active');
 }
 
+// PRD §6.9: speed limit and direction labels mean nothing for a helmet
+// camera. Hidden fields are also un-required, or the browser would block
+// submit on an input the person cannot see.
+function toggleAnalyticFields(form) {
+    const isHelmet = Boolean(form.querySelector('[name=helmet_portal]').value);
+    form.querySelectorAll('[data-speed-only]').forEach((el) => {
+        el.hidden = isHelmet;
+        el.querySelectorAll('input').forEach((input) => { input.required = !isHelmet; });
+    });
+}
+
 async function submitAddCamera(event) {
     event.preventDefault();
     const formData = new FormData(event.target);
+    const helmetPortal = formData.get('helmet_portal') || null;
     const data = {
         name: formData.get('name'),
         location: formData.get('location'),
         source_type: formData.get('source_type'),
         source_url: formData.get('source_url'),
         credential_ref: formData.get('credential_ref') || null,
-        speed_limit_kmh: parseInt(formData.get('speed_limit_kmh')),
-        direction_a_label: formData.get('direction_a'),
-        direction_b_label: formData.get('direction_b'),
+        helmet_portal: helmetPortal,
     };
+    if (!helmetPortal) {
+        data.speed_limit_kmh = parseInt(formData.get('speed_limit_kmh'));
+        data.direction_a_label = formData.get('direction_a');
+        data.direction_b_label = formData.get('direction_b');
+    }
     
     try {
         await ApiClient.createCamera(data);
         document.getElementById('addCameraModal').classList.remove('active');
         event.target.reset();
+        toggleAnalyticFields(event.target);
         await refreshCameras();
     } catch (e) {
         alert("Failed: " + e.message);

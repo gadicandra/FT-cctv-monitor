@@ -1,0 +1,93 @@
+{
+  "portal": "MSK",
+  "zoom": 1.0,
+  "reference_frame": "frames_ref/MSK_ref_4K.jpg",
+  "frame_w": 3840,
+  "frame_h": 2160,
+  "created_at": "2026-09-16T08:44:02",
+  "zones": [
+    {
+      "gate_id": "MSK-G2",
+      "points": [
+        [
+          2041,
+          950
+        ],
+        [
+          2271,
+          950
+        ],
+        [
+          1666,
+          1580
+        ],
+        [
+          1336,
+          1580
+        ]
+      ]
+    },
+    {
+      "gate_id": "MSK-G1",
+      "points": [
+        [
+          2300,
+          960
+        ],
+        [
+          2580,
+          960
+        ],
+        [
+          2291,
+          1600
+        ],
+        [
+          1891,
+          1600
+        ]
+      ]
+    },
+    {
+      "gate_id": "MSK-G3",
+      "points": [
+        [
+          2641,
+          1000
+        ],
+        [
+          2981,
+          1000
+        ],
+        [
+          3027,
+          1650
+        ],
+        [
+          2537,
+          1650
+        ]
+      ]
+    }
+  ],
+  "clipped_at_y": {
+    "MSK-G2": 950,
+    "MSK-G1": 960,
+    "MSK-G3": 1000
+  },
+  "clip_note": "Sumbu lajur difit dari titik kontak roda (BOTTOM_CENTER) pada video pilot, bukan ditaksir mata. Tepi jauh dipotong DI ATAS dasar tiang reader supaya momen tap -- saat motor berhenti penuh, frame paling tajam -- masuk zona. Revisi 2, 16 Sep 2026: revisi 1 diklip di garis palang dan membuang momen tap.",
+  "fit": {
+    "MSK-G2": {
+      "slope_x_per_y": -1.039,
+      "intercept": 3142.7
+    },
+    "MSK-G1": {
+      "slope_x_per_y": -0.546,
+      "intercept": 2964.6
+    },
+    "MSK-G3": {
+      "slope_x_per_y": -0.045,
+      "intercept": 2856.4
+    }
+  }
+}

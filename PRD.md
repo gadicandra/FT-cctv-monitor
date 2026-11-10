@@ -4,11 +4,11 @@
 
 | Field | Value |
 |---|---|
-| Version | 2.0 |
+| Version | 2.1 |
 | Status | Approved for implementation (M0–M1 scope) |
 | Author | Zaky Abdoel |
 | Supersedes | v1.0 (Draft, September 2026) |
-| Last updated | September 2026 |
+| Last updated | November 2026 (v2.1: §6.9 helmet violations) |
 
 ---
 
@@ -80,8 +80,8 @@ Explicitly out of scope for this product. Do not implement these.
 
 - **License plate recognition / OCR.** Deferred (Section 20). Adds significant privacy and legal obligations.
 - **Legal enforcement, ticketing, or fine issuance.** The system produces indicative data only.
-- **Identifying drivers or individuals.** No face detection, no person tracking.
-- **Custom model training.** The system uses pretrained COCO weights. If accuracy is insufficient, the fix is calibration and camera placement, not fine-tuning — at least until a labelled dataset exists.
+- **Identifying drivers or individuals.** No face detection, no person tracking. *Exception (v2.1, §6.9): the helmet module detects riders' heads and tracks each rider on a motorcycle for the few seconds it crosses a portal zone — to decide "helmet or not", never to identify who the rider is. No face recognition, no re-identification across sessions, no plate reading.*
+- **Custom model training.** The speed pipeline uses pretrained COCO weights. If accuracy is insufficient, the fix is calibration and camera placement, not fine-tuning — at least until a labelled dataset exists. *Exception (v2.1, §6.9): COCO has no helmet class, so the helmet module uses a custom-trained model (`helm-v1`), trained outside this repository in the SHE project on a labelled dataset of the target portals. This repository still contains no training code; it only loads the weights.*
 - **Vehicle counting/classification as a primary product.** Counts are a by-product, not a headline feature.
 - **PTZ camera control.** Speed estimation requires a fixed camera. Moving the camera invalidates calibration.
 - **Mobile app.** Responsive web only.
@@ -280,6 +280,61 @@ CV processing runs in a long-lived worker that owns the video capture and tracke
 
 **FR-26 — Role-based authorisation (M2)**
 *Acceptance:* Operator cannot reach camera-configuration or calibration endpoints. Supervisor cannot reach live streams or configuration. Authorisation is enforced server-side on every endpoint, not by hiding UI elements. A test asserts each role against each endpoint.
+
+
+### 6.9 Helmet violations — added in v2.1
+
+A second, independent analytic for **portal cameras** (motorcycle entry/exit
+gates with card readers): detect motorcycle riders and passengers without a
+helmet. It is a sibling of the speed pipeline, not part of it — its own
+worker, its own records table, its own pages — so neither analytic can break
+the other.
+
+**Scope notes.** The model (`helm-v1`, YOLO26s, 4 classes `helmet`,
+`no_helmet`, `rider`, `motorcycle`) and its zones are produced by the SHE
+project (`SHE/deploy/she_helm/`), which owns training, the annotation policy,
+and the evaluation. This repository consumes them. Zones are polygons per
+lane drawn on a 3840×2160 reference frame — not a homography calibration;
+FR-05–FR-08 do not apply. Validation at v2.1: `no_helmet` mAP50 0.849 on 10
+boxes from 4 people — an indication, not a measured accuracy. **Shadow mode
+only**: every violation is reviewed by a person; nothing is automatically
+attributed to anyone (no tap-card correlation yet).
+
+**FR-27 — Helmet camera and zones (v2.1)**
+A camera row can be flagged as a helmet camera with a portal (`MSK` | `KEL`).
+Its zone polygons come from the SHE zone file for that portal.
+
+*Acceptance:* `start` for a helmet camera fails with HTTP 409 if the source
+frame size differs from the zone file's `frame_w × frame_h` — a polygon is
+only valid for the frame size and zoom it was drawn on, and a mismatch would
+otherwise assign wrong lanes silently.
+
+**FR-28 — Helmet violation detection (v2.1)**
+Track motorcycles inside a portal zone; associate each head to its rider and
+motorcycle (passengers as separate riders); decide per rider by majority vote
+over the rider's track, not per frame.
+
+*Acceptance:* A rider produces at most one violation per track. A rider with
+a helmet produces no record at all — compliant riders are never stored.
+A passenger without a helmet on a motorcycle whose driver wears one produces
+exactly one violation. A pedestrian without a helmet (not associated to a
+motorcycle in the zone) produces none. Thresholds (`event_conf`,
+`min_frames`, `min_vote_ratio`) live in config, not mid-function.
+
+**FR-29 — Helmet violation evidence (v2.1)**
+Each violation stores a head crop, a subject crop, and the full frame, plus
+the model version and the vote that produced it.
+
+*Acceptance:* Same storage rules as FR-16 (outside the repository and web
+root, served only through an authenticated endpoint, no PII in filenames,
+evidence failure never blocks the record). Same retention as FR-17's
+snapshot period.
+
+**FR-30 — Helmet records and review (v2.1)**
+*Acceptance:* A table filterable by camera, time range, lane and review
+status, paginated, with an Excel export and filtered delete matching the
+speed records page. A reviewer can mark a violation `confirmed` or
+`rejected`; the original detection is never edited.
 
 ---
 
@@ -989,6 +1044,7 @@ Resolve these before the milestone noted.
 | Licensing | Added the Ultralytics AGPL warning. |
 | Structure | Separated `vision/` from `backend/`; added `tests/accuracy` and boundary test. |
 | Motorcycles | Promoted from implicit to a named accuracy risk, given the local traffic mix. |
+| **v2.1 — Helmet violations** | Added §6.9 (FR-27–FR-30): a second analytic for portal cameras, using a custom model produced by the SHE project. Two narrow, written exceptions to §3 (custom weights; per-rider tracking within a zone). Shadow mode only. |
 
 ---
 

@@ -12,7 +12,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api import auth, cameras, records, settings, streams, calibrations
+from backend.app.api import auth, cameras, records, settings, streams, calibrations, helmet
+from backend.app.services.helmet_worker_manager import HelmetWorkerManager
 from backend.app.services.worker_manager import WorkerManager
 
 # PRD Section 15.2: CORS must be scoped down before any real deployment --
@@ -30,7 +31,11 @@ CORS_ALLOWED_ORIGINS = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.worker_manager = WorkerManager()
+    # PRD §6.9: the helmet analytic has its own slot, independent of the
+    # speed camera's -- both can run at once.
+    app.state.helmet_worker_manager = HelmetWorkerManager()
     yield
+    app.state.helmet_worker_manager.stop_camera()
 
 
 def create_app() -> FastAPI:
@@ -58,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(calibrations.router)
     app.include_router(auth.router)
     app.include_router(settings.router)
+    app.include_router(helmet.router)
 
     @app.get("/api/health")
     def health() -> dict:

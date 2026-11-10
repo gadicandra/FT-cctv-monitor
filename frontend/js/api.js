@@ -165,4 +165,51 @@ class ApiClient {
         const query = params.toString();
         return this.request(`/speed-records${query ? `?${query}` : ''}`, { method: 'DELETE' });
     }
+
+    // --- Helmet violations (PRD §6.9) ---------------------------------------
+
+    static _query(filters = {}) {
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') params.set(key, value);
+        });
+        const q = params.toString();
+        return q ? `?${q}` : '';
+    }
+
+    static async getHelmetStatus() {
+        return this.request('/helmet/status');
+    }
+
+    static async startHelmet(cameraId) {
+        return this.request('/helmet/start', { method: 'POST', body: JSON.stringify({ camera_id: cameraId }) });
+    }
+
+    static async stopHelmet() {
+        return this.request('/helmet/stop', { method: 'POST' });
+    }
+
+    static async getHelmetViolations(filters = {}) {
+        return this.request(`/helmet/violations${this._query(filters)}`);
+    }
+
+    static async reviewHelmetViolation(id, reviewStatus) {
+        return this.request(`/helmet/violations/${id}/review`, {
+            method: 'PUT', body: JSON.stringify({ review_status: reviewStatus }),
+        });
+    }
+
+    // Image URL, not JSON -- used as an <img> src.
+    static helmetEvidenceUrl(id, kind) {
+        return `${API_BASE}/helmet/violations/${id}/evidence/${kind}`;
+    }
+
+    static helmetExportXlsxUrl(filters = {}) {
+        return `${API_BASE}/helmet/violations/export.xlsx${this._query(filters)}`;
+    }
+
+    // Irreversible -- callers must confirm with the person first.
+    static async deleteHelmetViolations(filters = {}) {
+        return this.request(`/helmet/violations${this._query(filters)}`, { method: 'DELETE' });
+    }
 }

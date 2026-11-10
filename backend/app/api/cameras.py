@@ -63,6 +63,7 @@ def _to_response(camera: Camera) -> CameraResponse:
         speed_limit_kmh=camera.speed_limit_kmh,
         direction_a_label=camera.direction_a_label,
         direction_b_label=camera.direction_b_label,
+        helmet_portal=camera.helmet_portal,
         status=camera.status,
         is_deleted=camera.is_deleted,
         created_at=camera.created_at,
