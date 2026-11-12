@@ -1,11 +1,11 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
-"""Simple in-memory login rate limiter (PRD Section 15.2: "Rate-limit the
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
+"""Simple in-memory login rate limiter ("Rate-limit the
 login endpoint").
 
 Single-process, in-memory -- appropriate for this pilot's single uvicorn
 worker; resets on restart, which is an acceptable tradeoff for the scale
 this is built for. Keyed by the attempted username, not by IP: the app
-sits behind a reverse proxy (docs/pilot_deployment_guide.md), so the IP
+sits behind a reverse proxy, so the IP
 Starlette sees is the proxy's, not the real client's, unless
 X-Forwarded-For is trusted (which introduces its own spoofing risk).
 Rate-limiting the account being attacked side-steps that entirely and

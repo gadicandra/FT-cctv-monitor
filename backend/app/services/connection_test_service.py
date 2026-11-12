@@ -1,7 +1,7 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """FR-02: test a camera's connection before saving it.
 
-Uses ffprobe as a subprocess (same tool scripts/inspect_video.py already
+Uses ffprobe as a subprocess (the same tool used to inspect video files
 relies on) rather than cv2.VideoCapture, because classifying *why* a
 stream failed to open (auth vs. unreachable vs. timeout) needs the
 underlying FFmpeg error text, which OpenCV's Python bindings don't expose
@@ -26,7 +26,7 @@ DEFAULT_TIMEOUT_SECONDS = 15
 # camera brand does send one, but for UniFi Protect specifically, a wrong
 # credential will be reported as "timeout", not "auth_failed" -- a real
 # limitation of what this camera's protocol exposes, not a gap in this
-# code. See docs/progress.md's M1.6 section for the evidence.
+# code (observed against a real UniFi Protect camera).
 UNREACHABLE_PATTERNS = (
     "no route to host",
     "connection refused",

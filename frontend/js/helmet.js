@@ -1,5 +1,5 @@
-// Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
-// Helmet violations page (PRD §6.9). Same patterns as records.html and
+// Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
+// Helmet violations page. Same patterns as records.html and
 // live.html: one filter object shared by list/export/delete, polling, MJPEG
 // <img> replaced only when the running camera changes.
 const PAGE_SIZE = 25;

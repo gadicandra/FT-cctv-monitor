@@ -30,7 +30,7 @@ disertakan di repositori dan tidak diklaim sebagai ciptaan proyek ini.
 ## Catatan penting: AGPL-3.0 (Ultralytics)
 
 Ultralytics berlisensi AGPL-3.0. Untuk penggunaan internal kampus, ini sudah
-tercatat sebagai risiko di `PRD.md` §19.1/§21. Bila perangkat lunak ini nanti
+merupakan risiko lisensi yang perlu diperhatikan. Bila perangkat lunak ini nanti
 diberikan/dilayankan ke pihak lain di luar institusi, atau dilisensikan
 secara komersial, kewajiban AGPL (termasuk ketentuan penggunaan lewat
 jaringan) harus diselesaikan lebih dulu: lisensi komersial Ultralytics atau

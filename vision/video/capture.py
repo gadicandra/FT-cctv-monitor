@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Read frames from a local video file or an RTSP stream.
 
 RTSP sources and reconnection handling are FR-24 (M1.6) -- see
@@ -101,7 +101,7 @@ class RTSPCapture:
 
     Never logs or exposes rtsp_url itself -- only a redacted host:port --
     so credentials embedded in the URL (rtsp://user:pass@host) never reach
-    a log line (PRD Section 15.1). This class never sees a
+    a log line. This class never sees a
     `credential_ref`, only the already-resolved URL; resolving that
     lookup key into a real URL is the caller's job
     (backend/app/services/worker.py), done in memory, never logged.

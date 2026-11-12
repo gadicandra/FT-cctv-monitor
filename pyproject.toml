@@ -1,4 +1,4 @@
-# Version pins for M0 (PRD.md M0.1 Definition of Done).
+# Pinned versions, so every install runs the same stack.
 #
 # torch and torchvision are deliberately NOT pinned here. The CPU and CUDA
 # wheels for a given torch version share the same version number but come

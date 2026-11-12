@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """FR-28 acceptance, without the model or a GPU: HelmetDetector runs on
 scripted detections so voting, lanes and passenger handling are tested apart
 from model quality."""
@@ -112,7 +112,8 @@ class TestHelmetDetector(unittest.TestCase):
         self.assertEqual(len(d.flush()), 1)
 
 class TestHelmetDetectorEdgeCases(unittest.TestCase):
-    """Cases from docs/rencana_pengujian_helm.md §3.3 that the first set left out."""
+    """Edge cases: vote threshold, low confidence, side-by-side motorcycles,
+    a rider waiting at the gate, a changed rider ID, and determinism."""
 
     def test_vote_below_ratio_is_not_a_violation(self) -> None:
         # Dark half-face helmet read as no_helmet in 41% of frames (MSK 4 Nov):

@@ -1,10 +1,10 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Resolve an RTSP camera's credential placeholder into a real URL
-(FR-24, PRD Section 15.1).
+(credentials never live in the database or the logs).
 
 Credentials never live in the database -- a camera's `source_url` holds
 a template with a `{credential}` placeholder (e.g.
-"rtsps://10.2.10.70:7441/{credential}?enableSrtp"), and `credential_ref`
+"rtsps://192.0.2.10:7441/{credential}?enableSrtp"), and `credential_ref`
 names the environment variable that holds the actual secret. Resolution
 happens here, in memory, at connection time -- the resolved URL is never
 logged, never persisted, and never returned from any endpoint.

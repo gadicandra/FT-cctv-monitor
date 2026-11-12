@@ -34,13 +34,3 @@ outputs/*
 *.db
 *.db-wal
 *.db-shm
-
-# Playwright MCP testing artifacts (screenshots/logs from live-browser
-# verification during development, not part of the app)
-.playwright-mcp/
-
-.gstack/
-
-# Berkas pengajuan HKI: memuat gambar kamera CCTV kampus (jangan commit snapshot kamera)
-docs/hak_cipta/gambar/
-docs/hak_cipta/*.pdf

@@ -1,7 +1,7 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Shared configuration for the vision pipeline: class IDs, thresholds, model paths.
 
-CLAUDE.md: configurable values live here or in CLI arguments, never hardcoded
+Configurable values live here or in CLI arguments, never hardcoded
 mid-function.
 """
 
@@ -12,15 +12,15 @@ mid-function.
 # Scope dikurangi ke car dan motorcycle saja berdasarkan review M0.2.
 # Bus dan truck di-disable karena dominan misklasifikasi di footage ini.
 # Bisa di-enable kembali per deployment jika footage-nya mendukung.
-# (5: "bus", 7: "truck" -- see docs/progress.md for the confidence-distribution
-# data behind this decision.)
+# (5: "bus", 7: "truck" -- disabled after a confidence-distribution review
+# showed them to be mostly misclassifications on this footage.)
 VEHICLE_CLASS_IDS: dict[int, str] = {
     2: "car",
     3: "motorcycle",
 }
 
-# Per-class confidence thresholds, derived from scripts/analyze_detections.py
-# runs against video1_dev.mp4 (M0.2 confidence-distribution review). A single
+# Per-class confidence thresholds, derived from a confidence-distribution
+# analysis of video1_dev.mp4 (M0.2 confidence-distribution review). A single
 # global threshold either let in car/motorcycle false positives or cut real
 # detections, because the two classes have different confidence
 # distributions in this footage -- so each class is filtered separately.
@@ -34,8 +34,8 @@ CLASS_CONFIDENCE_THRESHOLDS: dict[int, float] = {
 # per-class filter above ever gets a chance to see it.
 YOLO_RAW_CONFIDENCE = 0.10
 
-# YOLO runs inference at this size regardless of source resolution. PRD
-# section 10.1: ingest at up to 1080p, infer at 640 -- running inference at
+# YOLO runs inference at this size regardless of source resolution:
+# ingest at up to 1080p, infer at 640 -- running inference at
 # native resolution costs roughly 3x the compute for negligible accuracy
 # gain on vehicle-sized objects.
 DEFAULT_INFERENCE_SIZE = 640
@@ -48,8 +48,8 @@ DEFAULT_INFERENCE_SIZE = 640
 # cost real detections for little extra gain.
 NMS_IOU_THRESHOLD = 0.5
 
-# Ground-contact-point trail length for the M0.3 tracking-stability check
-# (scripts/test_tracking.py). 30 points at the validation clip's 30fps is
+# Ground-contact-point trail length for the tracking trail drawn on video.
+# 30 points at the validation clip's 30fps is
 # about 1 second of recent movement -- long enough to see whether a track's
 # path is smooth or has jumped to a different vehicle.
 TRACKING_TRAIL_LENGTH = 30
@@ -92,8 +92,8 @@ MAX_CONSECUTIVE_RTSP_READ_FAILURES = 10
 # flicker tracks displaced at most ~40px.
 MIN_TRACK_DISPLACEMENT_PX = 100
 
-# --- Helmet violations (PRD §6.9, FR-27/FR-28) -------------------------------
-# Classes of the custom helm-v1 model (trained in the SHE project). Not COCO --
+# --- Helmet violations ---------------------------------------------------------
+# Classes of the custom helm-v1 model (trained separately). Not COCO --
 # kept apart from VEHICLE_CLASS_IDS on purpose so the speed pipeline can never
 # pick these up by accident.
 HELMET_CLASS_IDS: dict[int, str] = {

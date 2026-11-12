@@ -1,5 +1,5 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
-"""Unit tests for login rate limiting (PRD Section 15.2)."""
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
+"""Unit tests for login rate limiting."""
 import unittest
 
 from backend.app.services import rate_limit_service as svc

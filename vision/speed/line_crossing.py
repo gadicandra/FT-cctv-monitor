@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Line-crossing speed estimation (FR-12).
 
 FR-13, timing source correctness: for file sources, elapsed time is
@@ -192,7 +192,7 @@ class SpeedEstimator:
         onto the eventual SpeedRecord using whatever value was passed on the
         completing call, it plays no role in the crossing/timeout logic
         (FR-12 is keyed on track ID, not class; class-flip instability is a
-        known, separate issue -- see CLAUDE.md). confidence is likewise only
+        known, separate issue). confidence is likewise only
         for the timeout warning's diagnostics -- see _PendingTrack.last_confidence."""
         self._expire_timed_out_tracks(frame_index)
 
@@ -298,7 +298,7 @@ class SpeedEstimator:
         shows up with zero logging configuration, since this is frequently
         the tracker losing or switching a fast-moving vehicle's ID rather
         than the vehicle genuinely never finishing the crossing (see
-        CLAUDE.md's "fragmentation-type ID switch" known issue).
+        a fragmentation-type ID switch).
         """
         expired = [
             track_id

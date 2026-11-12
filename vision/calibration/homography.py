@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Ground-plane calibration: image-to-metric homography (FR-06) and
 measurement-zone distance (FR-08)."""
 import cv2
@@ -46,7 +46,7 @@ def compute_homography(
     coordinates.
 
     image_points must be the 4 quadrilateral corners in FAR-LEFT, FAR-RIGHT,
-    NEAR-RIGHT, NEAR-LEFT order -- the order scripts/select_calibration_points.py
+    NEAR-RIGHT, NEAR-LEFT order -- the order the calibration wizard
     collects them in -- mapped to a world rectangle of world_width_m (the
     far/near edge) by world_height_m (the far-to-near edge).
 

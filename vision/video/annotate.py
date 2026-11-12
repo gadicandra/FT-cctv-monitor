@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Draw detection boxes, class labels, and confidence onto a frame."""
 import cv2
 import numpy as np
@@ -34,9 +34,8 @@ GROUND_CONTACT_COLOR = (0, 0, 255)
 TRAIL_MAX_THICKNESS = 4
 TRAIL_MIN_THICKNESS = 1
 
-# FR-06/FR-08 zone overlay: same entry/exit color convention as
-# scripts/select_calibration_points.py, so the calibration tool's screenshot
-# and this pipeline's video read as the same zone.
+# Zone overlay: same entry/exit color convention as the calibration wizard,
+# so the wizard's picture and this pipeline's video read as the same zone.
 ZONE_FILL_COLOR = (0, 255, 255)   # yellow
 ZONE_FILL_ALPHA = 0.15
 ZONE_LINE_THICKNESS = 2
@@ -110,8 +109,7 @@ def _draw_trail(frame: np.ndarray, track_id: int, points: list[tuple[int, int]])
     read as one object. A stable track's trail is a smooth line following
     the road; an ID switch -- the same ID suddenly attached to a different
     vehicle -- shows up as the trail jumping to a different position. That
-    visual tell is the entire reason this function exists (M0.3 verification,
-    scripts/test_tracking.py).
+    visual tell is the entire reason this function exists.
     """
     points = list(points)
     if len(points) < 2:
@@ -135,7 +133,7 @@ def annotate_tracking_frame(
     if `trails` is given, its recent-movement trail.
 
     `trails` maps track_id -> recent ground-contact points, oldest first
-    (see scripts/test_tracking.py, which owns that history). Only vehicles
+    (the caller owns that history). Only vehicles
     present in `tracked_vehicles` get a trail drawn, and trails are drawn
     first so the boxes sit on top of them, not the other way round.
     """

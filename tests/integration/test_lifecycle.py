@@ -1,5 +1,5 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
-"""FR-22 lifecycle hard gate (M1.1 Definition of Done, PRD Section 20):
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
+"""FR-22 lifecycle check:
 20 start/stop cycles must leak no threads or file descriptors.
 
 Runs the real FastAPI app in-process against the real DTNTF config, model,
@@ -10,6 +10,7 @@ import os
 import threading
 import time
 import unittest
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -37,6 +38,10 @@ def _warm_up(client: TestClient) -> None:
     accounted for before baseline_threads is captured, or every test would
     see a false +1 that has nothing to do with CVWorker."""
     client.get("/api/health")
+
+
+_VIDEO = Path(__file__).resolve().parents[2] / "datasets/videos/Video_DTNTF_2.mp4"
+_NEEDS_VIDEO = unittest.skipUnless(_VIDEO.exists(), "test footage datasets/videos/Video_DTNTF_2.mp4 is not in the repository (videos are never committed)")
 
 
 class TestLifecycle(unittest.TestCase):
@@ -88,6 +93,7 @@ class TestLifecycle(unittest.TestCase):
             login(client)
             client.delete(f"/api/cameras/{self.camera_id}")
 
+    @_NEEDS_VIDEO
     def test_20_start_stop_cycles_leak_no_threads_or_fds(self) -> None:
         with TestClient(app) as client:
             # Each `with TestClient(app)` block owns its own AnyIO portal and

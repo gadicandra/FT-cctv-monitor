@@ -1,7 +1,7 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """FR-19 hard gate: video and data channels must be independent.
 
-PRD Section 6.6 acceptance: "Disabling or failing the video stream has no
+Acceptance: "Disabling or failing the video stream has no
 effect on data delivery, and vice versa. Verified by a test that stops the
 video endpoint and confirms records continue to arrive."
 
@@ -11,6 +11,7 @@ like test_lifecycle.py -- this proves the actual worker thread, not a mock.
 import json
 import time
 import unittest
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -22,6 +23,11 @@ SOURCE_URL = "datasets/videos/Video_DTNTF_2.mp4"
 PROCESSING_WAIT_SECONDS = 5
 
 
+_VIDEO = Path(__file__).resolve().parents[2] / "datasets/videos/Video_DTNTF_2.mp4"
+_NEEDS_VIDEO = unittest.skipUnless(_VIDEO.exists(), "test footage datasets/videos/Video_DTNTF_2.mp4 is not in the repository (videos are never committed)")
+
+
+@_NEEDS_VIDEO
 class TestFR19DataChannelIndependence(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -70,7 +76,7 @@ class TestFR19DataChannelIndependence(unittest.TestCase):
 
             # Consume a little of the video stream, then abandon it -- the
             # same shape as a browser tab closing mid-stream. This is the
-            # "stops the video endpoint" PRD's acceptance text asks for.
+            # "stops the video endpoint" the acceptance text asks for.
             with client.stream("GET", "/api/cameras/stream") as stream_resp:
                 self.assertEqual(stream_resp.status_code, 200)
                 next(stream_resp.iter_bytes(chunk_size=1024))

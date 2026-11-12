@@ -1,8 +1,8 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Portal lane polygons for the helmet pipeline (FR-27).
 
 These are not a homography calibration: each lane is a polygon on the road
-surface, drawn once on a reference frame in the SHE project and copied into
+surface, drawn once on a reference frame and copied into
 configs/helmet/zones_<PORTAL>.json. A motorcycle belongs to a lane when its
 ground-contact point (bottom-centre of the box, same idea as the speed
 pipeline's FR-11) falls inside that polygon.
@@ -46,7 +46,7 @@ def check_frame_size(zones: PortalZones, width: int, height: int) -> None:
         raise ZoneFrameSizeError(
             f"Portal {zones.portal} zones were drawn on {zones.frame_width}x{zones.frame_height} "
             f"frames, this source is {width}x{height}. Use the camera's High (main) RTSP "
-            f"stream, or redraw the polygons in the SHE project."
+            f"stream, or redraw the lane polygons for this frame size."
         )
 
 def point_in_polygon(point: tuple[float, float], polygon: list[tuple[float, float]]) -> bool:

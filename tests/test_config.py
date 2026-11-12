@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Unit tests for vision.config module."""
 import unittest
 
@@ -13,7 +13,7 @@ from vision.config import (
 class TestVisionConfig(unittest.TestCase):
     def test_vehicle_class_ids(self) -> None:
         """Verify enabled vehicle class IDs (FR-09, scope reduced to car/motorcycle
-        after M0.2 confidence-distribution review -- see docs/progress.md)."""
+        after a confidence-distribution review)."""
         expected = {
             2: "car",
             3: "motorcycle",

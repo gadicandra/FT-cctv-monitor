@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """CVWorker: owns one camera's long-lived processing loop (FR-22/FR-23).
 
 This is the only module under backend/ allowed to import from vision/ --
@@ -6,16 +6,16 @@ everything under backend/app/api/ must go through worker_manager.py, which
 in turn talks to CVWorker. CVWorker itself knows nothing about HTTP.
 
 Reuses the same detect -> track -> speed-estimate -> annotate pipeline as
-scripts/run_speed.py, but as a start/stop-able background thread instead of
-a run-to-completion script.
+the offline speed pipeline, but as a start/stop-able background thread
+instead of a run-to-completion script.
 
-Known simplification vs. the offline pipeline: scripts/run_speed.py's
-find_ghost_track_ids() pre-scans an entire video to exclude parked/flicker
+Known simplification vs. offline processing: an offline run can
+pre-scan an entire video to exclude parked/flicker
 tracks by total displacement before speed estimation starts. That requires
 seeing a track's whole lifetime in advance, which a live/streaming worker
 fundamentally cannot do -- there is no "later" to look ahead into. Ghost-track
 filtering is intentionally not reproduced here; it stays a batch-evaluation
-technique (see CLAUDE.md's "Known issues" on ghost tracks).
+technique.
 """
 import datetime
 import logging
@@ -45,7 +45,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "yolo11n.pt"
 
 # Rolling window for the processing-FPS readout in get_status(), same
-# convention as scripts/run_speed.py's PROCESSING_FPS_WINDOW.
+# convention as the offline pipeline's processing-FPS window.
 FPS_WINDOW = 30
 JPEG_QUALITY = 80
 
@@ -219,7 +219,7 @@ class CVWorker:
         return target if check_scalable(capture.resolution, target) else None
 
     def _load_calibration(self) -> tuple:
-        """Same FR-06 reprojection check as scripts/run_speed.py's
+        """Same reprojection check as the offline pipeline's
         load_calibration() -- a worker must not silently process a camera
         whose calibration doesn't round-trip."""
         calibration = self.camera_config["calibration"]

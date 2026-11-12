@@ -1,7 +1,7 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Associate heads to riders to motorcycles, passengers included (FR-28).
 
-Ported from the SHE project (src/associate.py), which owns the annotation
+Ported from the helmet model's training project, which owns the annotation
 policy this logic depends on: every person on a motorcycle is a separate
 `rider` box with exactly one head box (`helmet` / `no_helmet`). The obvious
 "head belongs to exactly one rider, else drop it" rule silently drops
@@ -11,7 +11,7 @@ most.
 """
 from __future__ import annotations
 
-# Head -> rider containment threshold. Same value the SHE project's original
+# Head -> rider containment threshold. Same value the training project's original
 # single-rider association used, so single-rider behaviour is unchanged.
 HEAD_IN_RIDER = 0.70
 RIDER_IN_MOTO = 0.15

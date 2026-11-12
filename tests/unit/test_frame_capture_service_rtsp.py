@@ -1,9 +1,8 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Unit tests for the RTSP branch of capture_reference_frame (FR-05 + FR-24).
 
 Uses a fake RTSPCapture -- no real network/camera involved. The live
-camera itself is exercised manually, not in the automated suite (see
-docs/progress.md's M1.6 section).
+camera itself is exercised manually, not in the automated suite.
 """
 import os
 import unittest
@@ -12,7 +11,7 @@ from unittest import mock
 from backend.app.services import frame_capture_service
 from vision.video.capture import RTSPConnectionError
 
-TEMPLATE_URL = "rtsps://10.2.10.70:7441/{credential}?enableSrtp"
+TEMPLATE_URL = "rtsps://192.0.2.10:7441/{credential}?enableSrtp"
 
 
 class _FakeRTSPCapture:
@@ -33,7 +32,7 @@ class _FakeRTSPCapture:
 
 class _FakeRTSPCaptureThatNeverOpens:
     def __init__(self, url: str):
-        raise RTSPConnectionError("Could not open RTSP stream at 10.2.10.70:7441")
+        raise RTSPConnectionError("Could not open RTSP stream at 192.0.2.10:7441")
 
 
 class TestCaptureReferenceFrameRTSP(unittest.TestCase):

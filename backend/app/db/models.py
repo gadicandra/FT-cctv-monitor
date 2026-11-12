@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 import datetime
 from sqlalchemy import Column, Integer, String, Float, Boolean, JSON, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
@@ -138,7 +138,8 @@ class SpeedRecord(Base):
     exit_timestamp = Column(DateTime)
     elapsed_seconds = Column(Float)
     
-    # Denormalized fields per PRD 12.1
+    # Denormalized on purpose: a record keeps the limit and zone it was measured
+    # against, even if the camera's settings or calibration change later.
     zone_distance_m = Column(Float)
     applied_speed_limit_kmh = Column(Integer)
     is_overspeed = Column(Boolean, default=False)
