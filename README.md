@@ -136,12 +136,26 @@ pip install -e .
 
 ### 3.5 Siapkan model kecerdasan buatan
 
-Model tidak disimpan di repositori. Taruh di folder `models/`:
+Model tidak disimpan di repositori. Unduh keduanya ke folder `models/`:
 
-| Berkas | Untuk | Cara mendapatkan |
+```bash
+# Model kecepatan (mobil dan sepeda motor)
+python scripts/download_model.py
+
+# Model helm (repositori privat; butuh akses dari pencipta)
+pip install -U huggingface_hub
+hf auth login
+hf download Adicandra/helm-v1 helm-v1.pt --local-dir models
+```
+
+| Berkas | Untuk | Sumber |
 |---|---|---|
-| `models/yolo11n.pt` | Kecepatan | `python scripts/download_model.py` |
-| `models/helm-v1.pt` | Helm | Model khusus yang dilatih terpisah; salin dari pemilik model |
+| `models/yolo11n.pt` | Kecepatan | Ultralytics YOLO11n (bobot siap pakai) |
+| `models/helm-v1.pt` | Helm | Model khusus, repositori privat Hugging Face `Adicandra/helm-v1` |
+
+Model helm **tidak tersedia untuk umum**. Untuk memperoleh akses, hubungi pencipta;
+setelah akses diberikan, unduh dengan perintah di atas memakai akun Hugging Face yang
+diberi akses.
 
 ### 3.6 Siapkan basis data dan akun
 
@@ -392,4 +406,6 @@ Hak Cipta © 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Selur
 dilindungi — lihat `LICENSE`.
 
 Program ini memakai komponen pihak ketiga yang tetap di bawah lisensinya masing-masing,
-termasuk Ultralytics YOLO (AGPL-3.0); lihat `THIRD_PARTY_NOTICES.md`.
+termasuk Ultralytics YOLO (AGPL-3.0); lihat `THIRD_PARTY_NOTICES.md`. Model helm
+`helm-v1` juga ciptaan yang dilindungi dan hanya boleh dipakai dengan izin tertulis
+pencipta.
