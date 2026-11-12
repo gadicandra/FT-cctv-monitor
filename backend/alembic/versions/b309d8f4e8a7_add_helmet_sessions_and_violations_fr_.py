@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """add helmet sessions and violations (FR-27-FR-30)
 
 Revision ID: b309d8f4e8a7

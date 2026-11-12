@@ -1,4 +1,4 @@
-// Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+// Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 document.addEventListener('DOMContentLoaded', () => {
     initApp();
 });
@@ -55,7 +55,7 @@ function renderCameras() {
 
     currentCameras.forEach(cam => {
         if (cam.helmet_portal) {
-            // PRD §6.9: helmet cameras have lane polygons, not a calibration,
+            // Helmet cameras have lane polygons, not a calibration,
             // and run on their own worker -- controlled from /helmet.html.
             const card = document.createElement('div');
             card.className = 'card camera-card';
@@ -140,7 +140,7 @@ function showAddCameraModal() {
     document.getElementById('addCameraModal').classList.add('active');
 }
 
-// PRD §6.9: speed limit and direction labels mean nothing for a helmet
+// Speed limit and direction labels mean nothing for a helmet
 // camera. Hidden fields are also un-required, or the browser would block
 // submit on an input the person cannot see.
 function toggleAnalyticFields(form) {

@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Helmet violation evidence storage (FR-29).
 
 Same rules as snapshot_service.py (FR-16): outside the repository and the

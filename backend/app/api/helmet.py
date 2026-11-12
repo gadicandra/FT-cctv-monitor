@@ -1,5 +1,5 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
-"""Helmet violation endpoints (PRD §6.9, FR-27-FR-30).
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
+"""Helmet violation endpoints.
 
 Mirrors the speed side: camera control (cameras.py), MJPEG (streams.py),
 records + export + filtered delete (records.py). Thin router only -- talks
@@ -31,7 +31,7 @@ from backend.app.services.xlsx_export import build_xlsx
 
 logger = logging.getLogger(__name__)
 
-# Same pilot-scope auth as every other router (CLAUDE.md, M1.6 addendum).
+# Same auth as every other router: every endpoint needs a logged-in session.
 router = APIRouter(prefix="/api/helmet", tags=["helmet"], dependencies=[Depends(get_current_user)])
 
 MAX_PAGE_SIZE = 200

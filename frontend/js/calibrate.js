@@ -1,4 +1,4 @@
-// Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+// Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 // FR-05/FR-06/FR-08 calibration wizard: capture a reference frame, click a
 // ground-plane quadrilateral (FAR-LEFT, FAR-RIGHT, NEAR-RIGHT, NEAR-LEFT --
 // the exact order vision/calibration/homography.py requires), then an entry
@@ -240,6 +240,10 @@ async function submitCalibrationWizard(event) {
         world_height_m: parseFloat(formData.get('world_height_m')),
         entry_line: entryPoints,
         exit_line: exitPoints,
+        // The frame size these points were clicked on, so a larger
+        // same-view source (the 4K main stream) can be scaled down to it.
+        frame_width: canvas.width,
+        frame_height: canvas.height,
     };
 
     const resultPanel = document.getElementById('resultPanel');

@@ -1,9 +1,9 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal, Optional
 from datetime import datetime
 
-# PRD FR-01 validation: name 1-100 chars, source_type in {rtsp, file},
+# Validation: name 1-100 chars, source_type in {rtsp, file},
 # speed_limit_kmh integer 5-150 -- required for a speed camera only. A helmet
 # camera (FR-27) has no speed limit or direction labels; they are rejected
 # rather than silently stored, so a helmet row never carries a number that
@@ -17,7 +17,7 @@ class CameraBase(BaseModel):
     speed_limit_kmh: Optional[int] = Field(None, ge=5, le=150)
     direction_a_label: Optional[str] = None
     direction_b_label: Optional[str] = None
-    # PRD §6.9 / FR-27: set to a portal to make this a helmet camera.
+    # Set to a portal to make this a helmet camera.
     helmet_portal: Optional[Literal["MSK", "KEL"]] = None
 
     @model_validator(mode="after")

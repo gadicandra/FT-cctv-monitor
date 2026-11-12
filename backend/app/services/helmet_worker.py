@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """HelmetWorker: one portal camera's helmet-detection loop (FR-27/FR-28).
 
 A sibling of CVWorker (worker.py), deliberately not a subclass or a mode of

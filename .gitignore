@@ -34,7 +34,3 @@ outputs/*
 *.db
 *.db-wal
 *.db-shm
-
-# Playwright MCP testing artifacts (screenshots/logs from live-browser
-# verification during development, not part of the app)
-.playwright-mcp/

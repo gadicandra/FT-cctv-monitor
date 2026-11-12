@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """WorkerManager: the API <-> vision/ bridge (FR-22/FR-23).
 
 This is the only class backend/app/api/ may import to reach the CV
@@ -82,6 +82,8 @@ class WorkerManager:
                 "direction_a_label": camera.direction_a_label,
                 "direction_b_label": camera.direction_b_label,
                 "calibration": {
+                    "frame_width": calibration.frame_width,
+                    "frame_height": calibration.frame_height,
                     "image_points": calibration.image_points,
                     "world_width_m": calibration.world_width_m,
                     "world_height_m": calibration.world_height_m,

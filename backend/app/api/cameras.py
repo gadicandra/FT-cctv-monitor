@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Camera CRUD and control endpoints (FR-01, FR-03, FR-04, FR-22).
 
 Thin routers only: this module talks to the DB and to WorkerManager and
@@ -26,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 # FR-01: "For source_type: file, path must resolve inside a configured
 # allowlisted directory -- an arbitrary filesystem path is a path-traversal
 # vulnerability." datasets/videos/ is the one allowlisted directory per
-# CLAUDE.md's project conventions.
+# the project conventions.
 ALLOWED_FILE_SOURCE_DIR = (REPO_ROOT / "datasets" / "videos").resolve()
 
 # Pilot-scope auth (M1.6 addendum): every camera endpoint requires a

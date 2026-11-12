@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """FastAPI app factory (FR-22/FR-23).
 
 Owns the one WorkerManager instance for this process and hands it to
@@ -16,7 +16,7 @@ from backend.app.api import auth, cameras, records, settings, streams, calibrati
 from backend.app.services.helmet_worker_manager import HelmetWorkerManager
 from backend.app.services.worker_manager import WorkerManager
 
-# PRD Section 15.2: CORS must be scoped down before any real deployment --
+# CORS must be scoped down before any real deployment --
 # the frontend is served from this same FastAPI app (StaticFiles mount
 # below), so same-origin requests work with an empty allowlist; this only
 # matters for a separately-hosted frontend or dev tooling hitting the API
@@ -31,7 +31,7 @@ CORS_ALLOWED_ORIGINS = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.worker_manager = WorkerManager()
-    # PRD §6.9: the helmet analytic has its own slot, independent of the
+    # The helmet analytic has its own slot, independent of the
     # speed camera's -- both can run at once.
     app.state.helmet_worker_manager = HelmetWorkerManager()
     yield

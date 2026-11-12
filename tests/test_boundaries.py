@@ -1,10 +1,10 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """FR-23 boundary enforcement.
 
 backend/app/api/ must never import vision/ (or the CV libraries vision/
 wraps) directly -- only backend/app/services/ may bridge the two. And
 vision/ must stay pure CV with zero web-framework dependencies, so it
-stays importable and testable on its own (FR-23, PRD Section 18).
+stays importable and testable on its own (FR-23).
 
 This test is written before backend/app/api/ exists. It passes
 trivially until then and starts enforcing the boundary the moment API

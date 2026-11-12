@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """CVWorker: owns one camera's long-lived processing loop (FR-22/FR-23).
 
 This is the only module under backend/ allowed to import from vision/ --
@@ -6,16 +6,16 @@ everything under backend/app/api/ must go through worker_manager.py, which
 in turn talks to CVWorker. CVWorker itself knows nothing about HTTP.
 
 Reuses the same detect -> track -> speed-estimate -> annotate pipeline as
-scripts/run_speed.py, but as a start/stop-able background thread instead of
-a run-to-completion script.
+the offline speed pipeline, but as a start/stop-able background thread
+instead of a run-to-completion script.
 
-Known simplification vs. the offline pipeline: scripts/run_speed.py's
-find_ghost_track_ids() pre-scans an entire video to exclude parked/flicker
+Known simplification vs. offline processing: an offline run can
+pre-scan an entire video to exclude parked/flicker
 tracks by total displacement before speed estimation starts. That requires
 seeing a track's whole lifetime in advance, which a live/streaming worker
 fundamentally cannot do -- there is no "later" to look ahead into. Ghost-track
 filtering is intentionally not reproduced here; it stays a batch-evaluation
-technique (see CLAUDE.md's "Known issues" on ghost tracks).
+technique.
 """
 import datetime
 import logging
@@ -39,12 +39,13 @@ from vision.speed.line_crossing import SpeedEstimator, SpeedRecord
 from vision.tracking.tracker import VehicleTracker
 from vision.video.annotate import annotate_tracking_frame, draw_fps_overlay, draw_speed_label, draw_zone_overlay
 from vision.video.capture import RTSPCapture, RTSPConnectionError, VideoFileCapture, VideoOpenError
+from vision.video.resize import FrameSizeMismatchError, check_scalable, fit_frame
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "yolo11n.pt"
 
 # Rolling window for the processing-FPS readout in get_status(), same
-# convention as scripts/run_speed.py's PROCESSING_FPS_WINDOW.
+# convention as the offline pipeline's processing-FPS window.
 FPS_WINDOW = 30
 JPEG_QUALITY = 80
 
@@ -87,6 +88,8 @@ class CVWorker:
         self._fps = 0.0
         self._frames_processed = 0
         self._zone_distance_m: float | None = None
+        # Calibration frame size to scale each frame to, or None.
+        self._fit_target: tuple[int, int] | None = None
 
     def start(self) -> None:
         """Validate calibration, open the video source, and launch the
@@ -109,6 +112,7 @@ class CVWorker:
             self._fps = 0.0
             self._zone_distance_m = None
             self._db_session_id = None
+            self._fit_target = None
 
             # Calibration error is raised directly so the API can catch it
             # and return 409 before creating a processing_sessions DB record.
@@ -117,7 +121,13 @@ class CVWorker:
 
             try:
                 self._capture = self._open_capture()
-            except (FileNotFoundError, VideoOpenError, RTSPConnectionError, CredentialResolutionError) as exc:
+                self._fit_target = self._frame_fit_target(self._capture)
+            except (
+                FileNotFoundError, VideoOpenError, RTSPConnectionError, CredentialResolutionError, FrameSizeMismatchError,
+            ) as exc:
+                if self._capture is not None:
+                    self._capture.release()
+                    self._capture = None
                 self._status = "error"
                 self._error_message = str(exc)
                 return
@@ -196,8 +206,20 @@ class CVWorker:
         video_path = REPO_ROOT / self.camera_config["source_videos"][0]
         return VideoFileCapture(video_path)
 
+    def _frame_fit_target(self, capture) -> tuple[int, int] | None:
+        """The calibration's frame size if this source must be scaled down to
+        it, None if it already matches or the calibration never recorded its
+        size (older calibrations). Raises FrameSizeMismatchError when the
+        source cannot be mapped onto it -- a different aspect ratio would put
+        the calibration lines on the wrong part of the road."""
+        calibration = self.camera_config["calibration"]
+        target = (calibration.get("frame_width"), calibration.get("frame_height"))
+        if not all(target):
+            return None
+        return target if check_scalable(capture.resolution, target) else None
+
     def _load_calibration(self) -> tuple:
-        """Same FR-06 reprojection check as scripts/run_speed.py's
+        """Same reprojection check as the offline pipeline's
         load_calibration() -- a worker must not silently process a camera
         whose calibration doesn't round-trip."""
         calibration = self.camera_config["calibration"]
@@ -336,6 +358,7 @@ class CVWorker:
         capture = self._capture
         is_rtsp = self.camera_config.get("source_type") == "rtsp"
         video_fps = capture.fps
+        fit_target = self._fit_target
 
         tracker = VehicleTracker(self.model_path, self.inference_size)
         speed_estimator = SpeedEstimator(entry_line, exit_line, zone_distance_m, video_fps)
@@ -384,6 +407,8 @@ class CVWorker:
                 continue
 
             consecutive_read_failures = 0
+            if fit_target is not None:
+                frame = fit_frame(frame, fit_target)
             tracked_vehicles = tracker.track(frame)
             newly_completed_records: list[SpeedRecord] = []
             for vehicle in tracked_vehicles:

@@ -1,9 +1,9 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Download YOLO11n pretrained weights into models/.
 
 Passes the destination explicitly rather than a bare "yolo11n.pt", which
 would let Ultralytics download into the current working directory instead
-(see CLAUDE.md).
+(model weights are not committed).
 """
 import argparse
 from pathlib import Path

@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Unit tests for RTSPCapture (FR-24): reconnect/backoff and credential
 redaction, exercised against a fake stream -- no real camera involved.
 """
@@ -48,30 +48,30 @@ def _opener_sequence(open_flags: list[bool]):
 
 class TestRTSPCaptureConnect(unittest.TestCase):
     def test_connects_when_the_stream_is_open(self):
-        cap = RTSPCapture("rtsp://user:pass@10.2.10.70:554/stream1", opener=_opener_sequence([True]))
+        cap = RTSPCapture("rtsp://user:pass@192.0.2.10:554/stream1", opener=_opener_sequence([True]))
         self.assertEqual(cap.read(), "a-fake-frame")
 
     def test_raises_when_the_stream_never_opens(self):
         with self.assertRaises(RTSPConnectionError):
-            RTSPCapture("rtsp://user:pass@10.2.10.70:554/stream1", opener=_opener_sequence([False]))
+            RTSPCapture("rtsp://user:pass@192.0.2.10:554/stream1", opener=_opener_sequence([False]))
 
 
 class TestRedactedHost(unittest.TestCase):
     def test_strips_credentials_from_the_url(self):
-        cap = RTSPCapture("rtsp://admin:s3cret@10.2.10.70:554/stream1", opener=_opener_sequence([True]))
-        self.assertEqual(cap.redacted_host, "10.2.10.70:554")
+        cap = RTSPCapture("rtsp://admin:s3cret@192.0.2.10:554/stream1", opener=_opener_sequence([True]))
+        self.assertEqual(cap.redacted_host, "192.0.2.10:554")
         self.assertNotIn("s3cret", cap.redacted_host)
         self.assertNotIn("admin", cap.redacted_host)
 
     def test_handles_a_url_with_no_port(self):
-        cap = RTSPCapture("rtsp://admin:s3cret@10.2.10.70/stream1", opener=_opener_sequence([True]))
-        self.assertEqual(cap.redacted_host, "10.2.10.70")
+        cap = RTSPCapture("rtsp://admin:s3cret@192.0.2.10/stream1", opener=_opener_sequence([True]))
+        self.assertEqual(cap.redacted_host, "192.0.2.10")
 
 
 class TestReconnectWithBackoff(unittest.TestCase):
     def test_returns_true_once_reconnected(self):
         opener = _opener_sequence([True, False, True])
-        cap = RTSPCapture("rtsp://user:pass@10.2.10.70/stream1", opener=opener)
+        cap = RTSPCapture("rtsp://user:pass@192.0.2.10/stream1", opener=opener)
         cap._sleep = lambda _seconds: None
         cap._opener = opener
 
@@ -81,7 +81,7 @@ class TestReconnectWithBackoff(unittest.TestCase):
         # Always-down opener -- if stop_check didn't interrupt it, this
         # would loop forever.
         opener = _opener_sequence([True, False])
-        cap = RTSPCapture("rtsp://user:pass@10.2.10.70/stream1", opener=opener)
+        cap = RTSPCapture("rtsp://user:pass@192.0.2.10/stream1", opener=opener)
         cap._sleep = lambda _seconds: None
         cap._opener = opener
 
@@ -95,7 +95,7 @@ class TestReconnectWithBackoff(unittest.TestCase):
 
     def test_retries_until_the_stream_is_open_again(self):
         opener = _opener_sequence([True, False, False, True])
-        cap = RTSPCapture("rtsp://user:pass@10.2.10.70/stream1", opener=opener)
+        cap = RTSPCapture("rtsp://user:pass@192.0.2.10/stream1", opener=opener)
 
         sleeps: list[float] = []
         cap._sleep = sleeps.append
@@ -112,7 +112,7 @@ class TestReconnectWithBackoff(unittest.TestCase):
         # the 7th succeeds) to land on the True at the end of this list.
         opener = _opener_sequence([True] + [False] * 6 + [True])
         cap = RTSPCapture(
-            "rtsp://user:pass@10.2.10.70/stream1",
+            "rtsp://user:pass@192.0.2.10/stream1",
             backoff_ceiling_seconds=5.0,
             opener=opener,
         )
@@ -127,7 +127,7 @@ class TestReconnectWithBackoff(unittest.TestCase):
 
     def test_never_logs_the_raw_url_or_credentials(self):
         opener = _opener_sequence([True, False, True])
-        cap = RTSPCapture("rtsp://admin:s3cret@10.2.10.70/stream1", opener=opener)
+        cap = RTSPCapture("rtsp://admin:s3cret@192.0.2.10/stream1", opener=opener)
         cap._sleep = lambda _seconds: None
         cap._opener = opener
 

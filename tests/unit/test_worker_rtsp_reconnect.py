@@ -1,4 +1,4 @@
-# Hak Cipta (c) 2026 ZaiskyDNA (https://github.com/ZaiskyDNA). Seluruh hak dilindungi. Lihat LICENSE.
+# Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 """Unit test for CVWorker's RTSP-outage status bookkeeping (FR-24).
 
 Doesn't load a real model or open a real capture -- _process_loop is
@@ -7,8 +7,7 @@ hard to catch by inspection: stop() landing while status is "error"
 mid-reconnect must still end at "stopped", not leave status stuck at
 "error" forever. The reconnect/backoff mechanism itself is covered by
 tests/unit/test_rtsp_capture.py; the real end-to-end RTSP path is
-verified manually against the live camera (see docs/progress.md's
-M1.6 section).
+verified manually against the live camera.
 """
 import unittest
 
