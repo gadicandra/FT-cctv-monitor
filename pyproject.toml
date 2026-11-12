@@ -19,6 +19,9 @@ dependencies = [
     "sqlalchemy==2.0.38",
     "alembic==1.14.1",
     "argon2-cffi==25.1.0",
+    # Loads <repo>/.env (backend/app/__init__.py). Already pulled in by
+    # uvicorn[standard]; pinned here because the app now imports it directly.
+    "python-dotenv==1.2.4",
 ]
 
 [build-system]

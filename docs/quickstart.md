@@ -61,29 +61,31 @@ Skip this if you already have an account on this machine's database
 (check with `sqlite3 backend/smart_cctv.db "select username from
 users;"`, or just try logging in).
 
-## 5. Export environment variables (only if using the real RTSP camera)
+## 5. Environment variables (`.env`)
 
 Not needed if you're only working with the file-based test videos in
-`datasets/videos/` (e.g. `configs/cameras/dtntf.json`'s camera) — skip to
-Section 6.
+`datasets/videos/` — skip to Section 6.
 
-If you're adding/starting the real DTNTF RTSP camera, export its
-credential **before** starting the server (the worker resolves it at
-connection time; it is never stored in the database or logged — PRD
-Section 15.1):
+Secrets and settings live in a `.env` file at the repo root, loaded
+automatically by the server and every script (`backend/app/__init__.py`).
+It is gitignored; never commit it.
 
 ```bash
-export DTNTF_RTSP_TOKEN="<the real token — ask whoever has it, never commit it>"
+cp env.example .env && chmod 600 .env
 ```
 
-Two more are optional for local dev (both have sane defaults — see
-`docs/pilot_deployment_guide.md` Section 3 for when you'd actually set
-them):
+Then fill in what you need, e.g. the RTSP token for a real camera (the
+variable name is the camera's **Credential ref**; the worker resolves it at
+connection time, it is never stored in the database or logged — PRD §15.1):
 
 ```bash
-export SNAPSHOT_STORAGE_DIR="/some/path/outside/the/repo"   # default: a temp dir; FR-16 wants it outside the repo for real use
-export CORS_ALLOWED_ORIGINS=""                              # default: empty, fine when the frontend is served from this same app
+DTNTF_RTSP_TOKEN=<the real token — ask whoever has it, never commit it>
 ```
+
+Optional ones (`SNAPSHOT_STORAGE_DIR`, `CORS_ALLOWED_ORIGINS`, ...) are
+listed, commented out, in `env.example`. Restart the server after editing
+`.env`. A variable set in the real environment (`export`, systemd
+`Environment=`) wins over the file.
 
 ## 6. Run the dev server
 
@@ -168,7 +170,7 @@ directly) if you just want to sanity-check detection on a new clip.
 - **`no such table` / similar SQLite errors on startup** — migrations
   haven't been applied yet; run Section 3.
 - **Starting the RTSP camera fails with `Environment variable
-  'DTNTF_RTSP_TOKEN' is not set (or is empty)`** — export it (Section 5)
+  'DTNTF_RTSP_TOKEN' is not set (or is empty)`** — add it to `.env` and restart the server (Section 5)
   in the *same shell* that runs `uvicorn`, before starting it. Exporting
   it in a different terminal, or after the server's already running,
   doesn't reach the running process.

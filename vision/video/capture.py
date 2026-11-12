@@ -63,6 +63,11 @@ class VideoFileCapture:
                 return
             yield frame
 
+    def seek(self, frame_number: int) -> None:
+        """Position so the next read() returns this 0-based frame. FFmpeg
+        decodes forward from the preceding keyframe, so this is exact."""
+        self._cap.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
+
     def read(self) -> np.ndarray | None:
         """One frame, or None once the file has no more -- same interface
         as RTSPCapture.read(), so CVWorker's processing loop can drive

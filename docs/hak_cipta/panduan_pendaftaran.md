@@ -75,6 +75,37 @@ snapshot bukti.
 - Jangan menyertakan video, bobot model, snapshot, atau data kampus dalam
   contoh ciptaan.
 
+## 4a. Berkas contoh ciptaan (dibuat 2026-11-12)
+
+DJKI meminta contoh ciptaan program komputer berupa **sampul, program, dan manual
+penggunaan program**, dalam PDF, maksimal 20 MB ([DJKI – syarat & prosedur](https://www.dgip.go.id/menu-utama/hak-cipta/syarat-prosedur)).
+Isi manual yang lazim diminta sentra HKI kampus: sampul, nama pencipta, daftar isi,
+langkah penggunaan, dan tangkapan layar program.
+
+| Berkas | Isi | Ukuran |
+|---|---|---|
+| `manual_book.pdf` | Sampul, daftar isi, 13 bab panduan bahasa awam, 11 tangkapan layar | 22 hlm, ±6 MB |
+| `source_code.pdf` | Sampul, pengantar, alur kerja, daftar berkas, 14 berkas kode inti kecepatan + helm dengan penjelasan per berkas | ±30 hlm, ±0,2 MB |
+
+Cakupan: **penegakan kecepatan dan helm**. Listing kode hanya memuat perintah
+program (catatan pemrogram tidak dimuat, karena merujuk dokumen proyek lain); isinya
+diperiksa otomatis identik dengan program setiap kali PDF dibuat.
+
+Membuat ulang kedua PDF (setelah mengisi nama di sampul atau mengubah kode):
+
+```bash
+.venv/bin/python docs/hak_cipta/build_hki.py
+```
+
+- Nama di sampul masih `[Nama lengkap ... sesuai KTP]`: ganti di `manual_book.md`
+  dan di `COVER` dalam `build_hki.py`, lalu jalankan ulang.
+- Kode sumber diambil langsung dari berkasnya, jadi tidak pernah berbeda dari program.
+- Tangkapan layar (`gambar/`) diambil dari salinan database sementara dengan akun
+  contoh; data asli dan akun asli tidak disentuh. Foto pelanggar helm tidak ikut.
+- `gambar/` dan `*.pdf` di-*gitignore* karena memuat gambar kamera kampus.
+
+Bila diminta dalam satu berkas, gabungkan: `pdfunite manual_book.pdf source_code.pdf contoh_ciptaan.pdf`.
+
 ## 5. Yang sengaja BELUM dilakukan
 
 - Tidak ada klaim akurasi: kalibrasi belum divalidasi GPS (lihat `CLAUDE.md`).

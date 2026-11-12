@@ -180,6 +180,25 @@ api/helmet.py -> services/helmet_worker_manager.py -> services/helmet_worker.py 
   snapshot period (it shows faces) and violation rows on the record period.
 - Not done: ~4 fps on this CPU at stride 2 -- real-time 4K needs a GPU.
 
+### Configuration and frame fit (2026-11-12)
+
+- **Secrets in `<repo>/.env`** (gitignored, template `env.example`), loaded once
+  by `backend/app/__init__.py` via python-dotenv; a variable set in the real
+  environment wins. A camera's **Credential ref** is the variable name; the
+  value is the **token only** (the part after `7441/` and before `?`), never
+  the full `rtsps://` URL -- a full URL there was the cause of "camera won't
+  start" more than once.
+- **Speed frame fit:** a source larger than the calibration's
+  `frame_width/height` with the same aspect ratio is scaled down per frame
+  (`vision/video/resize.py`), so a 4K main stream can reuse a 720p
+  calibration; another aspect ratio is rejected at start. The calibration
+  wizard now saves `frame_width/height`; older calibrations without them are
+  used as-is. `scripts/import_calibration.py` loads a
+  `configs/cameras/*.json` calibration into the DB without re-clicking.
+- **Helmet test plan & tooling:** `scripts/eval_helmet_normal.py` measures
+  false alarms per hour on normal footage (resumable per 5-min segment);
+  results and faces stay under `~/.smart-cctv-monitor/eval_helmet/`.
+
 **Explicitly out of scope. Do not implement these, even partially, even if it seems trivial or helpful:**
 - FR-26 (role-based authorization / operator vs supervisor roles) — M2.
   `get_current_user` only proves *a* valid admin is logged in; it does not

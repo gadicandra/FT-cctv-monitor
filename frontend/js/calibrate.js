@@ -240,6 +240,10 @@ async function submitCalibrationWizard(event) {
         world_height_m: parseFloat(formData.get('world_height_m')),
         entry_line: entryPoints,
         exit_line: exitPoints,
+        // The frame size these points were clicked on, so a larger
+        // same-view source (the 4K main stream) can be scaled down to it.
+        frame_width: canvas.width,
+        frame_height: canvas.height,
     };
 
     const resultPanel = document.getElementById('resultPanel');

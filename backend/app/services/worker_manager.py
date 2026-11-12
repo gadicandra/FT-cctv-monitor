@@ -82,6 +82,8 @@ class WorkerManager:
                 "direction_a_label": camera.direction_a_label,
                 "direction_b_label": camera.direction_b_label,
                 "calibration": {
+                    "frame_width": calibration.frame_width,
+                    "frame_height": calibration.frame_height,
                     "image_points": calibration.image_points,
                     "world_width_m": calibration.world_width_m,
                     "world_height_m": calibration.world_height_m,

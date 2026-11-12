@@ -92,9 +92,11 @@ running `uvicorn` in a terminal, so it survives a reboot/crash.
 
 ## 3. Environment variables
 
-Set these where the `uvicorn` process actually runs (systemd
-`Environment=` lines, a `.env` file loaded by your process supervisor,
-or your shell profile for a manual run — never commit them):
+Put these in `<repo>/.env` (`cp env.example .env && chmod 600 .env`). The
+app, every script and the cron jobs load it themselves at start-up
+(`backend/app/__init__.py`), so cron needs no extra setup. It is gitignored —
+never commit it. A value set in the real environment (systemd `Environment=`,
+`export`) takes precedence over the file. Restart the app after editing it.
 
 | Variable | Purpose | Example |
 |---|---|---|

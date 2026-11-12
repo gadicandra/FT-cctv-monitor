@@ -1,5 +1,31 @@
 # Progress log
 
+## Helmet test plan, speed frame fit, .env config, HKI documents (2026-11-09 to 2026-11-12)
+
+- **Helmet testing, stage 1** (data checks + software tests): no date leakage
+  between train/val; 2 near-duplicate pairs checked by eye, different people;
+  gaps found -- `no_helmet` at night = 3 boxes, MSK night = 0, KEL total 12.
+  7 new detector tests (vote threshold, low confidence, two motorcycles side by
+  side, rider waiting at the gate, determinism, and the known duplicate when a
+  rider's track ID changes) and 2 helmet-evidence retention tests.
+  `scripts/eval_helmet_normal.py` measures false alarms per hour on normal
+  footage with the production detector; resumable per 5-minute segment.
+  First result: KEL 8 Nov evening, 1 h, **0 alarms** (95% upper bound 3/h --
+  more footage needed for the <= 1/h target). The one stored violation
+  (KEL 4 Nov 10:40) looks like a pedestrian's head associated to a
+  motorcycle -- awaiting review.
+- **CPU throughput (this laptop, Ryzen 7 5800H, no GPU):** helmet 4K at
+  stride 2 = 0.27x real time, 1.15 GB RAM peak; speed ~10-14 fps, ~0.9 GB.
+- **Speed frame fit:** larger same-aspect sources are scaled to the
+  calibration's frame size; the wizard now saves that size.
+  `scripts/import_calibration.py` loads a JSON calibration into the DB.
+- **Config in `.env`** (python-dotenv, template `env.example`). Credential
+  refs must hold the token only, not the full URL.
+- **HKI (copyright) documents:** `docs/hak_cipta/build_hki.py` builds
+  `manual_book.pdf` (plain-language user guide, real screenshots) and
+  `source_code.pdf` (core speed + helmet code, comments stripped and
+  AST-checked identical to the program).
+
 ## Operations, Speed Records tooling, tracker tuning, brand UI, copyright (2026-10-07 to 2026-11-02)
 
 Work done after the M1.6 live-camera calibration. None of it is a new PRD
