@@ -27,24 +27,8 @@ Lisensi di bawah dibaca dari metadata paket yang terpasang di `.venv`
 Bobot model `models/yolo11n.pt` (COCO pretrained, dari Ultralytics) tidak
 disertakan di repositori dan tidak diklaim sebagai ciptaan proyek ini.
 
-## Catatan penting: AGPL-3.0 (Ultralytics)
+## Ultralytics YOLO
 
 Ultralytics YOLO, yang dipakai untuk deteksi kendaraan dan sebagai dasar model helm
-`helm-v1`, berlisensi **AGPL-3.0**. Menurut Ultralytics, model yang dilatih dengan
-Ultralytics termasuk dalam lisensi tersebut, dan perangkat lunak yang memakainya juga
-harus dirilis dengan AGPL-3.0 beserta kode lengkapnya, **kecuali** pemakai memiliki
-Enterprise License dari Ultralytics (<https://www.ultralytics.com/license>).
-
-Proyek ini memilih **"seluruh hak dilindungi"** untuk karya aslinya (lihat `LICENSE`)
-dan menyimpan model `helm-v1` di repositori privat. Pilihan itu **belum** memenuhi
-ketentuan Ultralytics. Sebelum perangkat lunak ini dipakai di luar pengembangan,
-diberikan atau dilayankan ke pihak lain, atau dilisensikan secara komersial, salah
-satu hal berikut harus diselesaikan:
-
-1. memperoleh Enterprise License dari Ultralytics; atau
-2. mengganti detektor dengan model berlisensi permisif; atau
-3. merilis perangkat lunak ini dengan AGPL-3.0.
-
-Pendaftaran hak cipta atas karya asli tidak menghapus kewajiban lisensi komponen ini,
-dan pemegang hak cipta karya asli hanya dapat menegakkan haknya atas bagian yang
-merupakan ciptaannya sendiri.
+`helm-v1`, berlisensi AGPL-3.0. Penggunaannya tunduk pada ketentuan lisensi
+Ultralytics: <https://www.ultralytics.com/license>.
