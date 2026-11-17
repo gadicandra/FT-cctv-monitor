@@ -1,7 +1,7 @@
-# Smart CCTV Monitor
+# NETRA (Neural Traffic Analytics)
 
-Sistem pemantau pelanggaran lalu lintas berbasis kamera CCTV yang sudah terpasang.
-Program ini menangani dua jenis pelanggaran:
+Sistem pemantau pelanggaran kecepatan kendaraan dan penggunaan helm berbasis kamera
+CCTV yang sudah terpasang. NETRA menangani dua jenis pelanggaran:
 
 | Pemantauan | Apa yang dilakukan |
 |---|---|
@@ -91,8 +91,8 @@ Untuk pemeriksaan helm secara langsung, gunakan komputer dengan kartu grafis.
 ### 3.1 Ambil kode program
 
 ```bash
-git clone https://github.com/ZaiskyDNA/smart-cctv-monitor.git
-cd smart-cctv-monitor
+git clone https://github.com/ZaiskyDNA/NETRA_smart-cctv-monitor.git
+cd NETRA_smart-cctv-monitor
 sudo apt install ffmpeg
 ```
 
@@ -311,10 +311,10 @@ Kedua tugas ini tidak berjalan sendiri; jadwalkan dengan `crontab -e`.
 
 ```cron
 # Hapus data yang melewati masa simpan, setiap hari pukul 03.00
-0 3 * * * cd /path/ke/smart-cctv-monitor && .venv/bin/python scripts/run_retention_cleanup.py
+0 3 * * * cd /path/ke/NETRA_smart-cctv-monitor && .venv/bin/python scripts/run_retention_cleanup.py
 
 # Cadangkan basis data, setiap hari pukul 02.00 (menyimpan 30 hari terakhir)
-0 2 * * * cd /path/ke/smart-cctv-monitor && .venv/bin/python scripts/backup_database.py
+0 2 * * * cd /path/ke/NETRA_smart-cctv-monitor && .venv/bin/python scripts/backup_database.py
 ```
 
 Basis data berjalan dalam mode WAL, jadi cadangkan dengan skrip di atas, bukan dengan
