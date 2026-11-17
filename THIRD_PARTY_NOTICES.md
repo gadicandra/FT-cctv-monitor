@@ -1,6 +1,6 @@
 # Pemberitahuan Komponen Pihak Ketiga
 
-Hak cipta atas karya asli proyek ini (kode di `backend/`, `vision/`,
+Hak cipta atas karya asli NETRA (kode di `backend/`, `vision/`,
 `frontend/`, `scripts/`, `tests/`, dokumentasi) ada pada Pencipta -- lihat
 `LICENSE`. Proyek ini **memakai** pustaka pihak ketiga berikut; hak cipta dan
 lisensinya tetap milik masing-masing pemegangnya dan **tidak** diklaim sebagai

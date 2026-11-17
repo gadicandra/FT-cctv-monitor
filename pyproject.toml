@@ -6,7 +6,7 @@
 # would silently resolve to whichever build the installing machine's default
 # index gives it. See README.md for the exact install command per machine.
 [project]
-name = "smart-cctv-monitor"
+name = "netra"
 version = "0.1.0"
 requires-python = ">=3.11,<3.13"
 dependencies = [

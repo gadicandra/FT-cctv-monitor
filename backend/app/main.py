@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Smart CCTV Speed Monitor", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="NETRA", version="0.1.0", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
