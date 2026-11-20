@@ -22,10 +22,46 @@ class VideoOpenError(Exception):
     """Raised when a video file exists but OpenCV cannot open or decode it."""
 
 
+def _is_url(path: str | Path) -> bool:
+    return isinstance(path, str) and path.startswith(("http://", "https://"))
+
+def redact_url(url: str) -> str:
+    """host + file name only: a WebDAV URL carries user:password (FR-31), and
+    the folder path can name people. Never log or raise with the raw URL."""
+    parsed = urlparse(url)
+    name = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+    return f"{parsed.hostname or 'unknown-host'}/.../{name}"
+
+# FR-31: a stalled HTTP read must fail instead of hanging the worker forever.
+# Open-only properties (OpenCV videoio docs): they cannot be set after open.
+URL_OPEN_TIMEOUT_MS = 30_000
+URL_READ_TIMEOUT_MS = 60_000
+URL_OPEN_ATTEMPTS = 4
+
 class VideoFileCapture:
-    """Opens a local video file and yields its frames one at a time."""
+    """Opens a local video file -- or an http(s) URL to one, read by FFmpeg
+    with Range requests (FR-31) -- and yields its frames one at a time."""
 
     def __init__(self, path: str | Path) -> None:
+        self.is_url = _is_url(path)
+        if self.is_url:
+            self.path = str(path)
+            # Measured against DISKA: ~1 in 3 opens hit a TCP connect
+            # timeout (FFmpeg opens several connections to reach the moov
+            # atom at the end of the file) while the next attempt succeeds.
+            for attempt in range(URL_OPEN_ATTEMPTS):
+                self._cap = cv2.VideoCapture(
+                    self.path, cv2.CAP_FFMPEG,
+                    [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, URL_OPEN_TIMEOUT_MS,
+                     cv2.CAP_PROP_READ_TIMEOUT_MSEC, URL_READ_TIMEOUT_MS],
+                )
+                if self._cap.isOpened():
+                    return
+                self._cap.release()
+                logger.warning("Could not open %s (attempt %d/%d)", redact_url(self.path), attempt + 1, URL_OPEN_ATTEMPTS)
+                time.sleep(2 ** attempt)
+            raise VideoOpenError(f"Could not open remote video {redact_url(self.path)}")
+
         self.path = Path(path)
 
         if not self.path.exists():
@@ -101,7 +137,7 @@ class RTSPCapture:
 
     Never logs or exposes rtsp_url itself -- only a redacted host:port --
     so credentials embedded in the URL (rtsp://user:pass@host) never reach
-    a log line. This class never sees a
+    a log line (PRD Section 15.1). This class never sees a
     `credential_ref`, only the already-resolved URL; resolving that
     lookup key into a real URL is the caller's job
     (backend/app/services/worker.py), done in memory, never logged.

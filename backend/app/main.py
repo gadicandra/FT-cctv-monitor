@@ -12,11 +12,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api import auth, cameras, records, settings, streams, calibrations, helmet
+from backend.app.api import auth, cameras, records, settings, streams, calibrations, helmet, diska
+from backend.app.services.diska_batch import DiskaBatchRunner
 from backend.app.services.helmet_worker_manager import HelmetWorkerManager
 from backend.app.services.worker_manager import WorkerManager
 
-# CORS must be scoped down before any real deployment --
+# PRD Section 15.2: CORS must be scoped down before any real deployment --
 # the frontend is served from this same FastAPI app (StaticFiles mount
 # below), so same-origin requests work with an empty allowlist; this only
 # matters for a separately-hosted frontend or dev tooling hitting the API
@@ -31,10 +32,13 @@ CORS_ALLOWED_ORIGINS = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.worker_manager = WorkerManager()
-    # The helmet analytic has its own slot, independent of the
+    # PRD §6.9: the helmet analytic has its own slot, independent of the
     # speed camera's -- both can run at once.
     app.state.helmet_worker_manager = HelmetWorkerManager()
+    # PRD §6.10: batch runs share the speed worker's slot.
+    app.state.diska_runner = DiskaBatchRunner(app.state.worker_manager)
     yield
+    app.state.diska_runner.stop()
     app.state.helmet_worker_manager.stop_camera()
 
 
@@ -64,6 +68,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(settings.router)
     app.include_router(helmet.router)
+    app.include_router(diska.router)
 
     @app.get("/api/health")
     def health() -> dict:

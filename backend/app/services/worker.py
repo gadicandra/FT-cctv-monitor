@@ -6,16 +6,16 @@ everything under backend/app/api/ must go through worker_manager.py, which
 in turn talks to CVWorker. CVWorker itself knows nothing about HTTP.
 
 Reuses the same detect -> track -> speed-estimate -> annotate pipeline as
-the offline speed pipeline, but as a start/stop-able background thread
-instead of a run-to-completion script.
+scripts/run_speed.py, but as a start/stop-able background thread instead of
+a run-to-completion script.
 
-Known simplification vs. offline processing: an offline run can
-pre-scan an entire video to exclude parked/flicker
+Known simplification vs. the offline pipeline: scripts/run_speed.py's
+find_ghost_track_ids() pre-scans an entire video to exclude parked/flicker
 tracks by total displacement before speed estimation starts. That requires
 seeing a track's whole lifetime in advance, which a live/streaming worker
 fundamentally cannot do -- there is no "later" to look ahead into. Ghost-track
 filtering is intentionally not reproduced here; it stays a batch-evaluation
-technique.
+technique (see CLAUDE.md's "Known issues" on ghost tracks).
 """
 import datetime
 import logging
@@ -27,6 +27,7 @@ from pathlib import Path
 import cv2
 
 from backend.app.services.frame_buffer import FrameBuffer
+from backend.app.services.recording_name import anchored_start_utc
 from backend.app.services.rtsp_credential_service import CredentialResolutionError, resolve_rtsp_url
 from vision.calibration.homography import compute_homography, compute_zone_distance
 from vision.config import (
@@ -45,9 +46,15 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "yolo11n.pt"
 
 # Rolling window for the processing-FPS readout in get_status(), same
-# convention as the offline pipeline's processing-FPS window.
+# convention as scripts/run_speed.py's PROCESSING_FPS_WINDOW.
 FPS_WINDOW = 30
 JPEG_QUALITY = 80
+
+# FR-31: a remote video that stops this many frames (or 1%) short of its
+# declared frame count was cut off by the network, not finished. A small
+# shortfall is normal -- OpenCV and the container's nb_frames often disagree
+# by a frame or two at the end.
+SHORT_READ_TOLERANCE_FRAMES = 48
 
 logger = logging.getLogger(__name__)
 
@@ -82,14 +89,20 @@ class CVWorker:
         self._capture: VideoFileCapture | RTSPCapture | None = None
 
         self._frame_buffer = FrameBuffer()
+        self._db_session_id: int | None = None
         self._speed_records: list[SpeedRecord] = []
         self._status = "stopped"
         self._error_message: str | None = None
         self._fps = 0.0
         self._frames_processed = 0
         self._zone_distance_m: float | None = None
-        # Calibration frame size to scale each frame to, or None.
+        # FR-32: calibration frame size to scale each frame to, or None.
         self._fit_target: tuple[int, int] | None = None
+        self._video_fps = 0.0
+        self._frame_count = 0
+        # True once a file source was read to its real end (FR-31) -- the
+        # DISKA batch runner uploads results only for completed runs.
+        self._completed = False
 
     def start(self) -> None:
         """Validate calibration, open the video source, and launch the
@@ -113,6 +126,8 @@ class CVWorker:
             self._zone_distance_m = None
             self._db_session_id = None
             self._fit_target = None
+            self._completed = False
+            self._frame_count = 0
 
             # Calibration error is raised directly so the API can catch it
             # and return 409 before creating a processing_sessions DB record.
@@ -131,6 +146,14 @@ class CVWorker:
                 self._status = "error"
                 self._error_message = str(exc)
                 return
+            if not isinstance(self._capture, RTSPCapture):
+                self._frame_count = self._capture.frame_count
+                name = self.camera_config.get("recording_name")
+                fps = self._capture.fps
+                if name and self._frame_count > 0 and fps > 0:
+                    # FR-33: Protect exports carry pre-roll; anchor on the
+                    # exact end time now that the real duration is known.
+                    self.camera_config["recording_start_utc"] = anchored_start_utc(name, self._frame_count / fps)
 
             self._status = "running"
             self._thread = threading.Thread(
@@ -179,11 +202,18 @@ class CVWorker:
                 "frames_processed": self._frames_processed,
                 "speed_records_count": len(self._speed_records),
                 "error_message": self._error_message,
+                "frame_count": self._frame_count,
+                "completed": self._completed,
             }
 
     def get_speed_records(self) -> list[SpeedRecord]:
         with self._lock:
             return list(self._speed_records)
+
+    @property
+    def db_session_id(self) -> int | None:
+        with self._lock:
+            return self._db_session_id
 
     def get_zone_distance_m(self) -> float | None:
         """The zone distance (FR-08) this run's speed records were computed
@@ -202,24 +232,41 @@ class CVWorker:
                 self.camera_config["source_url"], self.camera_config.get("credential_ref")
             )
             return RTSPCapture(resolved_url)
+        if source_type == "webdav":
+            # FR-31: an in-memory URL with the app password filled in --
+            # VideoFileCapture never logs it, only host + file name.
+            return VideoFileCapture(self.camera_config["video_url"])
 
         video_path = REPO_ROOT / self.camera_config["source_videos"][0]
         return VideoFileCapture(video_path)
 
     def _frame_fit_target(self, capture) -> tuple[int, int] | None:
-        """The calibration's frame size if this source must be scaled down to
-        it, None if it already matches or the calibration never recorded its
-        size (older calibrations). Raises FrameSizeMismatchError when the
-        source cannot be mapped onto it -- a different aspect ratio would put
-        the calibration lines on the wrong part of the road."""
+        """FR-32: the calibration's frame size if this source must be scaled
+        down to it, None if it already matches or the calibration never
+        recorded its frame size (older calibrations). Raises
+        FrameSizeMismatchError when the source cannot be mapped onto it."""
         calibration = self.camera_config["calibration"]
         target = (calibration.get("frame_width"), calibration.get("frame_height"))
         if not all(target):
             return None
         return target if check_scalable(capture.resolution, target) else None
 
+    def _finish_file(self, capture, frames_read: int) -> None:
+        """End of a file source. For a remote file, a read that stops well
+        short of the declared frame count is a dropped connection (FR-31),
+        reported as an error so its partial results are never uploaded."""
+        expected = capture.frame_count
+        tolerance = max(SHORT_READ_TOLERANCE_FRAMES, expected * 0.01)
+        cut_short = getattr(capture, "is_url", False) and expected > 0 and frames_read < expected - tolerance
+        with self._lock:
+            if cut_short:
+                self._status = "error"
+                self._error_message = f"remote video ended early: {frames_read} of {expected} frames read"
+            else:
+                self._completed = True
+
     def _load_calibration(self) -> tuple:
-        """Same reprojection check as the offline pipeline's
+        """Same FR-06 reprojection check as scripts/run_speed.py's
         load_calibration() -- a worker must not silently process a camera
         whose calibration doesn't round-trip."""
         calibration = self.camera_config["calibration"]
@@ -272,7 +319,8 @@ class CVWorker:
             error_message = self._error_message
             frames_processed = self._frames_processed
             fps = self._fps
-            
+            completed = self._completed
+
         if db_session_id is None:
             return
             
@@ -284,7 +332,9 @@ class CVWorker:
             session_rec = db.query(ProcessingSession).filter(ProcessingSession.id == db_session_id).first()
             if session_rec:
                 session_rec.stopped_at = datetime.datetime.utcnow()
-                session_rec.stop_reason = error_message if status == "error" else "stopped"
+                session_rec.stop_reason = (
+                    error_message if status == "error" else "completed" if completed else "stopped"
+                )
                 session_rec.frames_processed = frames_processed
                 session_rec.avg_fps = fps
                 db.commit()
@@ -320,8 +370,16 @@ class CVWorker:
             # record's own elapsed time so the two always agree. For a file
             # source this is processing time, not video time -- only
             # meaningful for a live camera.
-            exit_timestamp = datetime.datetime.utcnow()
-            entry_timestamp = exit_timestamp - datetime.timedelta(seconds=record.elapsed_seconds)
+            recording_start = self.camera_config.get("recording_start_utc")
+            if recording_start is not None:
+                # FR-33: a recorded video -- stamp the record with when it
+                # happened in the footage, not when it was processed.
+                first, last = sorted((record.entry_frame, record.exit_frame))
+                entry_timestamp = recording_start + datetime.timedelta(seconds=first / self._video_fps)
+                exit_timestamp = recording_start + datetime.timedelta(seconds=last / self._video_fps)
+            else:
+                exit_timestamp = datetime.datetime.utcnow()
+                entry_timestamp = exit_timestamp - datetime.timedelta(seconds=record.elapsed_seconds)
 
             # FR-16: only overspeed events get a snapshot. A storage failure
             # (returns None) must never block the speed record itself.
@@ -358,6 +416,7 @@ class CVWorker:
         capture = self._capture
         is_rtsp = self.camera_config.get("source_type") == "rtsp"
         video_fps = capture.fps
+        self._video_fps = video_fps
         fit_target = self._fit_target
 
         tracker = VehicleTracker(self.model_path, self.inference_size)
@@ -377,7 +436,8 @@ class CVWorker:
             frame = capture.read()
             if frame is None:
                 if not is_rtsp:
-                    return  # local video file ran out of frames -- a normal end
+                    self._finish_file(capture, frame_index)
+                    return
 
                 consecutive_read_failures += 1
                 if consecutive_read_failures < MAX_CONSECUTIVE_RTSP_READ_FAILURES:
@@ -399,6 +459,7 @@ class CVWorker:
                     self._status = "running"
                     self._error_message = None
                 video_fps = capture.fps
+                self._video_fps = video_fps
                 tracker = VehicleTracker(self.model_path, self.inference_size)
                 speed_estimator = SpeedEstimator(entry_line, exit_line, zone_distance_m, video_fps)
                 trails = {}

@@ -46,6 +46,29 @@ class WorkerManager:
         a worker left over from a run that already finished or errored on
         its own does not block a new start; it is replaced.
         """
+        self._start(camera_id, db_session, recorded=None)
+
+    def start_recorded(self, camera_id: int, video_url: str, recording_start_utc, db_session,
+                       recording_name: str | None = None) -> None:
+        """PRD §6.10: run this camera's calibration over a recorded video at
+        video_url (DISKA WebDAV, credentials already in it, in memory only)
+        instead of its own source. Same slot and same 409 rule as a live
+        start (FR-34)."""
+        try:
+            self._start(camera_id, db_session, recorded=(video_url, recording_start_utc, recording_name))
+        finally:
+            db_session.close()
+
+    def get_recording_start(self):
+        """FR-33 start time the current recorded run actually used."""
+        worker = self._get_worker()
+        return worker.camera_config.get("recording_start_utc") if worker is not None else None
+
+    def current_session_id(self) -> int | None:
+        worker = self._get_worker()
+        return worker.db_session_id if worker is not None else None
+
+    def _start(self, camera_id: int, db_session, recorded) -> None:
         from backend.app.db.models import Camera, Calibration, ProcessingSession
 
         with self._lock:
@@ -91,7 +114,10 @@ class WorkerManager:
                     "exit_line": calibration.exit_line,
                 }
             }
-            if camera.source_type == "rtsp":
+            if recorded is not None:
+                camera_config["source_type"] = "webdav"
+                camera_config["video_url"], camera_config["recording_start_utc"], camera_config["recording_name"] = recorded
+            elif camera.source_type == "rtsp":
                 camera_config["source_url"] = camera.source_url
                 camera_config["credential_ref"] = camera.credential_ref
             else:

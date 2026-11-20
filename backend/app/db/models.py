@@ -138,8 +138,7 @@ class SpeedRecord(Base):
     exit_timestamp = Column(DateTime)
     elapsed_seconds = Column(Float)
     
-    # Denormalized on purpose: a record keeps the limit and zone it was measured
-    # against, even if the camera's settings or calibration change later.
+    # Denormalized fields per PRD 12.1
     zone_distance_m = Column(Float)
     applied_speed_limit_kmh = Column(Integer)
     is_overspeed = Column(Boolean, default=False)
@@ -205,3 +204,24 @@ class HelmetViolation(Base):
 
     camera = relationship("Camera", back_populates="helmet_violations")
     session = relationship("HelmetSession", back_populates="violations")
+
+class DiskaFile(Base):
+    """FR-34: one video in the DISKA input folder and what happened to it.
+    (path, etag) identifies a version -- a re-uploaded file gets a new ETag
+    and is processed again."""
+    __tablename__ = "diska_files"
+
+    id = Column(Integer, primary_key=True, index=True)
+    camera_id = Column(Integer, ForeignKey("cameras.id"), nullable=False)
+    path = Column(String, nullable=False)
+    etag = Column(String, nullable=False)
+    size_bytes = Column(Integer)
+    # queued | processing | done | error
+    status = Column(String, nullable=False, default="queued")
+    error_message = Column(String, nullable=True)
+    session_id = Column(Integer, ForeignKey("processing_sessions.id"), nullable=True)
+    recording_start = Column(DateTime, nullable=True)  # naive UTC, FR-33
+    overspeed_count = Column(Integer, nullable=True)
+    result_dir = Column(String, nullable=True)  # DISKA path the results went to
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    processed_at = Column(DateTime, nullable=True)
