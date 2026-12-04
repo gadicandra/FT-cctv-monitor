@@ -125,6 +125,11 @@ NETRA hanya mendengarkan di `127.0.0.1:8000` server. Pilih salah satu:
 
 - **Cloudflare Tunnel** (tanpa IP publik): lihat [Tambahan](#tambahan-cloudflare-tunnel).
 
+Catatan keamanan: jangan ubah port di `docker-compose.yml` menjadi `0.0.0.0` (port
+Docker melewati firewall `ufw`); jaringan kamera jangan dibuka ke internet. Semua
+halaman wajib login, login dikunci setelah 5 kali gagal per 5 menit, dan token kamera
+serta app password DISKA tidak pernah masuk basis data, log, atau browser.
+
 ---
 
 ## Perintah sehari-hari
