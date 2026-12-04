@@ -5,6 +5,20 @@
 // except /api/auth/* and /api/health now requires a session (M1.6 pilot
 // addendum).
 document.addEventListener('DOMContentLoaded', refreshAuthStatus);
+document.addEventListener('DOMContentLoaded', applyEdition);
+
+// NETRA_EDITION=speed (backend/app/main.py): no helmet analytic on this
+// server, so hide its menu and camera options instead of showing dead links.
+async function applyEdition() {
+    try {
+        const h = await fetch('/api/health').then((r) => r.json());
+        window.NETRA_EDITION = h.edition;
+        if (h.edition !== 'speed') return;
+        if (typeof renderCameras === 'function' && typeof currentCameras !== 'undefined') renderCameras();
+        if (window.location.pathname === '/helmet.html') { window.location.replace('/'); return; }
+        document.querySelectorAll('a[href="/helmet.html"], option[value="MSK"], option[value="KEL"]').forEach((el) => el.remove());
+    } catch (_) { /* health unreachable: leave the page as is */ }
+}
 
 async function refreshAuthStatus() {
     const el = document.getElementById('authStatus');

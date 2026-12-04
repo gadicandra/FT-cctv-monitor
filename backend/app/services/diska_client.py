@@ -156,10 +156,11 @@ class DiskaClient:
     def make_dir(self, path: str) -> None:
         """MKCOL; an existing folder (405) is fine."""
         try:
-            with self._request("MKCOL", path + "/"):
-                pass
+            # Retried: DISKA drops connections; a MKCOL that timed out but
+            # went through answers 405 on the retry, which is fine.
+            self._send("MKCOL", path, self.url(path + "/"))
         except DiskaError as e:
-            if "HTTP 405" not in str(e):
+            if e.status != 405:
                 raise
 
     def upload(self, path: str, content: bytes, content_type: str) -> None:
@@ -167,8 +168,7 @@ class DiskaClient:
         # X-NC-WebDAV-AutoMkcol header is not in 29.0.16 (DISKA's version):
         # measured against 29.0.16, PUT with it into a missing folder -> 404.
         self.make_dir(path.rsplit("/", 1)[0])
-        with self._request("PUT", path, content, {"Content-Type": content_type}):
-            pass
+        self._send("PUT", path, self.url(path), content, {"Content-Type": content_type})
 
     def delete(self, path: str) -> None:
         with self._request("DELETE", path):
@@ -188,7 +188,8 @@ class DiskaClient:
                 with self._request(method, label, data, headers, url=url):
                     return
             except DiskaError as e:
-                retryable = e.status is None or e.status >= 500 or e.status in (408, 423, 429)
+                # 507 = quota full: retrying cannot help, the caller decides.
+                retryable = e.status is None or (e.status >= 500 and e.status != 507) or e.status in (408, 423, 429)
                 if not retryable or attempt == CHUNK_ATTEMPTS - 1:
                     raise
                 sleep(2 ** attempt)
@@ -197,14 +198,117 @@ class DiskaClient:
         files, _ = self.list_dir(remote_dir)
         return next((f.size for f in files if f.path == dest), None)
 
+    def free_bytes(self, path: str | None = None) -> int | None:
+        """quota-available-bytes of the account root (path None) or a folder.
+        None = unlimited or unknown (Nextcloud reports -3 / -2)."""
+        body = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop>'
+                b"<d:quota-available-bytes/></d:prop></d:propfind>")
+        url = self.config.base_url.rstrip("/") + "/" if path is None else None
+        with self._request("PROPFIND", (path or "") + "/", body, {"Depth": "0", "Content-Type": "application/xml"}, url=url) as resp:
+            value = ET.fromstring(resp.read()).findtext(f".//{DAV_NS}quota-available-bytes")
+        try:
+            n = int(value)
+        except (TypeError, ValueError):
+            return None
+        return n if n >= 0 else None
+
+    def folder_usage(self, path: str) -> list[tuple[str, int, int | None]]:
+        """(name, bytes inside, free bytes) for path itself and each subfolder.
+        oc:size is Nextcloud's recursive folder size; free is the owner's
+        remaining quota (None = unlimited/unknown)."""
+        body = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop>'
+                b"<oc:size/><d:quota-available-bytes/><d:resourcetype/></d:prop></d:propfind>")
+        with self._request("PROPFIND", path + "/", body, {"Depth": "1", "Content-Type": "application/xml"}) as resp:
+            root = ET.fromstring(resp.read())
+        base = urllib.parse.unquote(self._base_path).rstrip("/")
+        out = []
+        for response in root.iter(f"{DAV_NS}response"):
+            prop = response.find(f"{DAV_NS}propstat/{DAV_NS}prop")
+            if prop is None or prop.find(f"{DAV_NS}resourcetype/{DAV_NS}collection") is None:
+                continue
+            href = urllib.parse.unquote(response.findtext(f"{DAV_NS}href", ""))
+            rel = (href[len(base):] if href.startswith(base) else href).strip("/")
+            def num(tag):
+                try:
+                    return int(prop.findtext(tag))
+                except (TypeError, ValueError):
+                    return None
+            free = num(f"{DAV_NS}quota-available-bytes")
+            out.append((rel, num("{http://owncloud.org/ns}size") or 0, free if free is not None and free >= 0 else None))
+        return out
+
+    def check_room(self, folder: str, size: int) -> None:
+        """Fail before sending anything when the destination cannot hold the
+        file. A shared folder uses its OWNER's quota, so it can be full while
+        this account still has room (DISKA answers 507 partway otherwise)."""
+        free = self.free_bytes(folder)
+        if free is not None and free < size:
+            raise DiskaError(
+                f"folder {folder!r} only has {free / 1e9:.2f} GB free, the file is {size / 1e9:.2f} GB "
+                "(the folder owner's DISKA quota is full)", 507)
+
+    def pending_uploads(self) -> list[tuple[str, int]]:
+        """(folder name, bytes held) for every unfinished chunked upload of
+        this program. Their chunks count against the account's own quota
+        until finished or deleted (Nextcloud also expires them after a day)."""
+        root = self._uploads_root()
+        _, folders = self.list_dir("pending uploads", url=root + "/")
+        out = []
+        for f in folders:
+            name = f.rstrip("/").rsplit("/", 1)[-1]
+            if name.startswith("netra-"):
+                chunks, _ = self.list_dir(f"upload {name}", url=f"{root}/{name}/")
+                out.append((name, sum(c.size for c in chunks)))
+        return out
+
+    def delete_upload(self, name: str) -> None:
+        with self._request("DELETE", f"upload {name}", url=f"{self._uploads_root()}/{name}/"):
+            pass
+
+    def upload_key(self, dest: str, size: int, stamp: int, chunk_bytes: int = CHUNK_BYTES) -> str:
+        """Upload-folder id: the same file to the same place resumes into the
+        same folder, a changed file (size or timestamp) starts a new one."""
+        return hashlib.sha256(f"{dest}|{size}|{stamp}|{chunk_bytes}".encode()).hexdigest()[:32]
+
+    def begin_upload(self, dest: str, key: str, sleep=time.sleep) -> dict[str, int]:
+        """MKCOL the upload folder (405 = exists: resuming) and return the
+        chunks DISKA already holds, {"00001": size, ...}."""
+        folder = f"{self._uploads_root()}/netra-{key}"
+        try:
+            self._send("MKCOL", f"upload of {dest}", folder + "/", headers={"Destination": self.url(dest)}, sleep=sleep)
+        except DiskaError as e:
+            if e.status != 405:
+                raise
+        chunks, _ = self.list_dir(f"upload of {dest}", url=folder + "/")
+        return {f.path.rsplit("/", 1)[-1]: f.size for f in chunks}
+
+    def put_chunk(self, dest: str, key: str, index: int, data: bytes, size: int, sleep=time.sleep) -> None:
+        """index is 0-based; Nextcloud names chunks 00001.. and assembles them in name order."""
+        headers = {"Destination": self.url(dest), "OC-Total-Length": str(size)}
+        self._send("PUT", f"upload of {dest}", f"{self._uploads_root()}/netra-{key}/{index + 1:05d}", data, headers, sleep=sleep)
+
+    def finish_upload(self, dest: str, key: str, size: int, mtime: int | None = None) -> None:
+        """MOVE .file: DISKA assembles the chunks into dest."""
+        headers = {"Destination": self.url(dest), "OC-Total-Length": str(size)}
+        if mtime:
+            headers["X-OC-Mtime"] = str(mtime)
+        remote_dir = dest.rsplit("/", 1)[0]
+        try:
+            with self._request("MOVE", f"upload of {dest}", headers=headers,
+                               url=f"{self._uploads_root()}/netra-{key}/.file", timeout=MOVE_TIMEOUT_SECONDS):
+                pass
+        except DiskaError:
+            # The server may have finished assembling after our side gave up.
+            if self._remote_size(remote_dir, dest) != size:
+                raise
+
     def upload_file(self, local: str | Path, remote_dir: str, chunk_bytes: int = CHUNK_BYTES,
                     progress=None, sleep=time.sleep) -> bool:
         """Upload a (large) file into remote_dir with Nextcloud chunked upload
         v2: MKCOL an upload folder, PUT numbered chunks, MOVE .file to the
-        destination. Resumable: the upload folder name is derived from the
-        destination, size and mtime, so re-running after a failure skips the
-        chunks DISKA already has. Returns False if remote_dir already holds a
-        file of that name and size (nothing sent)."""
+        destination. Resumable: re-running after a failure skips the chunks
+        DISKA already has. Returns False if remote_dir already holds a file
+        of that name and size (nothing sent)."""
         local = Path(local)
         st = local.stat()
         size = st.st_size
@@ -214,35 +318,17 @@ class DiskaClient:
         n = max(1, math.ceil(size / chunk_bytes))
         if n > MAX_CHUNKS:
             raise DiskaError(f"{local.name}: {n} chunks exceeds {MAX_CHUNKS}; use a bigger chunk size")
-
-        key = hashlib.sha256(f"{dest}|{size}|{st.st_mtime_ns}|{chunk_bytes}".encode()).hexdigest()[:32]
-        folder = f"{self._uploads_root()}/netra-{key}"
-        label = f"upload of {local.name}"
-        headers = {"Destination": self.url(dest), "OC-Total-Length": str(size)}
-        try:
-            self._send("MKCOL", label, folder + "/", headers={"Destination": headers["Destination"]}, sleep=sleep)
-        except DiskaError as e:
-            if e.status != 405:  # 405 = folder exists: resuming
-                raise
-        chunks, _ = self.list_dir(label, url=folder + "/")
-        have = {f.path.rsplit("/", 1)[-1]: f.size for f in chunks}
-
+        key = self.upload_key(dest, size, st.st_mtime_ns, chunk_bytes)
+        self.check_room(remote_dir, size)
+        have = self.begin_upload(dest, key, sleep=sleep)
         with open(local, "rb") as fh:
             for i in range(n):
-                name, offset = f"{i + 1:05d}", i * chunk_bytes
+                offset = i * chunk_bytes
                 length = min(chunk_bytes, size - offset)
-                if have.get(name) != length:
+                if have.get(f"{i + 1:05d}") != length:
                     fh.seek(offset)
-                    self._send("PUT", label, f"{folder}/{name}", fh.read(length), headers, sleep=sleep)
+                    self.put_chunk(dest, key, i, fh.read(length), size, sleep=sleep)
                 if progress:
                     progress(offset + length, size)
-
-        try:
-            with self._request("MOVE", label, headers=headers | {"X-OC-Mtime": str(int(st.st_mtime))},
-                               url=f"{folder}/.file", timeout=MOVE_TIMEOUT_SECONDS):
-                pass
-        except DiskaError:
-            # The server may have finished assembling after our side gave up.
-            if self._remote_size(remote_dir, dest) != size:
-                raise
+        self.finish_upload(dest, key, size, int(st.st_mtime))
         return True

@@ -23,9 +23,44 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from backend.app.services.diska_client import DiskaClient, DiskaConfig, DiskaError  # noqa: E402  (also loads .env)
 
+def gb(n: int | None) -> str:
+    return "tidak dibatasi / tidak diketahui" if n is None else f"{n / 1e9:,.2f} GB"
+
+def info(client: DiskaClient, dest: str, clean: bool) -> int:
+    try:
+        print(f"Sisa kuota akun ini      : {gb(client.free_bytes())}")
+        print(f"Sisa ruang folder tujuan : {gb(client.free_bytes(dest))}   ({dest})")
+        pending = client.pending_uploads()
+        print(f"Upload belum selesai     : {len(pending)} ({sum(b for _, b in pending) / 1e9:,.2f} GB memakai kuota akun ini)")
+        for name, held in pending:
+            if clean:
+                client.delete_upload(name)
+            print(f"   {name}  {held / 1e6:,.0f} MB" + ("  -> dihapus" if clean else ""))
+    except DiskaError as e:
+        print(f"GAGAL: {e}")
+        return 1
+    return 0
+
+def usage(client: DiskaClient, folder: str) -> int:
+    try:
+        rows = client.folder_usage(folder)
+    except DiskaError as e:
+        print(f"GAGAL: {e}")
+        return 1
+    top = next((r for r in rows if r[0] == folder), None)
+    subs = sorted((r for r in rows if r[0] != folder), key=lambda r: -r[1])
+    if top:
+        print(f"{folder}: berisi {top[1] / 1e9:,.2f} GB, sisa ruang {gb(top[2])}")
+    for name, size, _ in subs:
+        print(f"   {size / 1e9:8,.2f} GB  {name[len(folder):].strip('/')}")
+    return 0
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("files", nargs="+", type=Path)
+    parser.add_argument("files", nargs="*", type=Path)
+    parser.add_argument("--info", action="store_true", help="show free space and unfinished uploads, upload nothing")
+    parser.add_argument("--usage", metavar="FOLDER", help="show how much each subfolder of FOLDER holds, upload nothing")
+    parser.add_argument("--clean", action="store_true", help="delete unfinished uploads (frees this account's quota)")
     parser.add_argument("--dest", help="DISKA folder (default: DISKA_INPUT_DIR)")
     parser.add_argument("--chunk-mb", type=int, default=50, help="chunk size in MB, 5-5000 (default 50)")
     args = parser.parse_args()
@@ -37,6 +72,12 @@ def main() -> None:
     except DiskaError as e:
         sys.exit(str(e))
     dest = args.dest or client.config.input_dir
+    if args.usage:
+        sys.exit(usage(client, args.usage.strip("/")))
+    if args.info or args.clean:
+        sys.exit(info(client, dest, args.clean))
+    if not args.files:
+        parser.error("give at least one file, or --info / --clean")
     print(f"Tujuan DISKA: {dest}")
 
     failed = 0

@@ -6,10 +6,13 @@ from sqlalchemy.orm import Session
 from backend.app.db.database import get_db
 from backend.app.db.models import User
 from backend.app.services import auth_service
-from backend.app.services.worker_manager import WorkerManager
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # the upload-only server must import auth without cv2/torch
+    from backend.app.services.worker_manager import WorkerManager
 
 
-def get_worker_manager(request: Request) -> WorkerManager:
+def get_worker_manager(request: Request) -> "WorkerManager":
     return request.app.state.worker_manager
 
 

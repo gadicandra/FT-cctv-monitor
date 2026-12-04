@@ -36,7 +36,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from ultralytics import YOLO
 
 from vision.config import (
     HELMET_CLASS_MOTORCYCLE,
@@ -52,7 +51,7 @@ from vision.config import (
 )
 from vision.helmet.associate import associate
 from vision.helmet.zones import PortalZones, lane_of
-from vision.tracking.tracker import BYTETRACK_CONFIG
+from vision.tracking.tracker import BYTETRACK_CONFIG, load_yolo
 
 @dataclass
 class HelmetObservation:
@@ -102,7 +101,7 @@ class HelmetDetector:
     two cameras would mix their track IDs."""
 
     def __init__(self, model_path: str | Path, zones: PortalZones, inference_size: int = HELMET_INFERENCE_SIZE) -> None:
-        self.model = YOLO(str(model_path))
+        self.model = load_yolo(model_path)
         self.zones = zones
         self.inference_size = inference_size
         self._tracks: dict[tuple[int, int], list[HelmetObservation]] = defaultdict(list)

@@ -1,0 +1,18 @@
+# Secrets and data never go into an image.
+.env
+.env.*
+backend/*.db
+backend/*.db-*
+models/*.pt
+datasets/videos/*
+outputs/*
+export/
+
+# Local tooling and caches.
+.git
+.venv
+.gstack
+.pytest_cache
+**/__pycache__
+*.egg-info
+docs/hak_cipta/

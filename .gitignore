@@ -3,6 +3,9 @@
 env/
 venv/
 
+# Local camera exports (large videos, never committed)
+export/
+
 # Python Cache & Build Artifacts
 __pycache__/
 *.py[cod]

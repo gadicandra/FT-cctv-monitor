@@ -14,6 +14,7 @@ Like worker.py, this is the only module that imports vision/helmet/.
 """
 import datetime
 import logging
+import os
 import threading
 import time
 from collections import deque
@@ -30,8 +31,11 @@ from vision.video.annotate import draw_fps_overlay
 from vision.video.capture import RTSPCapture, RTSPConnectionError, VideoFileCapture, VideoOpenError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_HELMET_MODEL_PATH = REPO_ROOT / "models" / "helm-v1.pt"
-DEFAULT_HELMET_MODEL_VERSION = "helm-v1"
+# HELMET_MODEL picks the weights file in models/ (e.g. helm-v2.pt). Every
+# violation records its model version, taken from the file name, so results
+# from different models stay distinguishable after a swap.
+DEFAULT_HELMET_MODEL_PATH = REPO_ROOT / "models" / os.environ.get("HELMET_MODEL", "helm-v1.pt")
+DEFAULT_HELMET_MODEL_VERSION = DEFAULT_HELMET_MODEL_PATH.stem
 
 FPS_WINDOW = 30
 JPEG_QUALITY = 80

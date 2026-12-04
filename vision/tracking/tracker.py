@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from ultralytics import YOLO
 
 from vision.config import CLASS_CONFIDENCE_THRESHOLDS, NMS_IOU_THRESHOLD, VEHICLE_CLASS_IDS, YOLO_RAW_CONFIDENCE
 
@@ -15,6 +14,20 @@ from vision.config import CLASS_CONFIDENCE_THRESHOLDS, NMS_IOU_THRESHOLD, VEHICL
 # matching threshold fragments tracks -- see the comments in that file.
 BYTETRACK_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "tracker" / "bytetrack.yaml"
 
+
+
+def load_yolo(model_path):
+    """Import ultralytics only when a model is actually loaded, so the
+    dashboard (records, calibration, DISKA upload) also runs on a computer
+    that cannot run the models and has no torch/ultralytics installed."""
+    try:
+        from ultralytics import YOLO
+    except ImportError as e:
+        raise RuntimeError(
+            "AI model libraries are not installed on this computer. "
+            "Install the full stack with `pip install -e .` to run cameras."
+        ) from e
+    return YOLO(str(model_path))
 
 @dataclass
 class TrackedVehicle:
@@ -63,7 +76,7 @@ class VehicleTracker:
         tracker_config: str | Path = BYTETRACK_CONFIG,
         detector_options: dict | None = None,
     ) -> None:
-        self.model = YOLO(str(model_path))
+        self.model = load_yolo(model_path)
         self.inference_size = inference_size
         self.tracker_config = str(tracker_config)
         # Extra keyword args for model.track(), on top of the NMS IoU default.

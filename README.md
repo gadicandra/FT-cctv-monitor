@@ -324,6 +324,26 @@ menyalin berkasnya.
 
 ## 8. Menjalankan di server
 
+### 8.1 Dengan Docker
+
+Dua mode dalam satu image; pilih satu per server lewat `COMPOSE_PROFILES` di `.env`:
+
+| Mode | Server | Menu | Model |
+|---|---|---|---|
+| `speed` | CPU ≥ 4 thread, RAM ≥ 4 GB | Kecepatan, DISKA Batch, Upload DISKA | `yolo11n.pt` |
+| `full` | CPU ≥ 8 thread, RAM ≥ 16 GB, atau GPU NVIDIA | Semua, termasuk Helm | `yolo11n.pt`, `helm-v1.pt`/`helm-v2.pt` |
+
+```bash
+cp env.example .env && chmod 600 .env     # isi token, DISKA, COMPOSE_PROFILES
+docker compose up -d --build
+docker compose exec speed python scripts/create_admin.py --username admin   # atau "full"
+```
+
+Langkah lengkap per mode (Docker, model, GPU, akses dasbor, Cloudflare Tunnel):
+[`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+### 8.2 Keamanan server
+
 - **HTTPS.** Program berbicara HTTP biasa. Pasang *reverse proxy* yang menangani HTTPS
   di depannya, misalnya [Caddy](https://caddyserver.com/):
 
@@ -342,7 +362,8 @@ menyalin berkasnya.
 
 - **Ikat ke `127.0.0.1`**, bukan `0.0.0.0`, supaya hanya proxy yang bisa menjangkau
   program secara langsung.
-- **Jalankan sebagai layanan** (misalnya systemd), supaya program menyala lagi setelah
+- **Jalankan sebagai layanan** (Docker dengan `restart: unless-stopped` sudah
+  melakukannya, atau systemd tanpa Docker), supaya program menyala lagi setelah
   komputer dinyalakan ulang.
 - **Jaringan kamera** sebaiknya tidak bisa dijangkau dari internet; hanya server ini
   yang perlu mengaksesnya.
@@ -369,8 +390,10 @@ vision/          Pengolahan gambar (tanpa ketergantungan web)
   video/           Membaca kamera/berkas, anotasi, penyesuaian ukuran
 frontend/        Dashboard web (HTML, CSS, JavaScript)
 configs/         Kalibrasi contoh, area lajur gerbang, pengaturan pelacak
-scripts/         Membuat akun, mengunduh model, retensi, cadangan, impor kalibrasi
+scripts/         Membuat akun, mengunduh model, retensi, cadangan, impor kalibrasi, DISKA
+docs/            Panduan deploy server dan panduan DISKA
 tests/           Pengujian otomatis
+Dockerfile, docker-compose*.yml   Menjalankan di server (docs/DEPLOY.md)
 ```
 
 Menjalankan pengujian:

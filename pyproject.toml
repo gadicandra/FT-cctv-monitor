@@ -13,6 +13,9 @@ dependencies = [
     "ultralytics==8.4.138",
     "opencv-python==5.0.0.93",
     "supervision==0.30.1",
+    # ByteTrack's matcher. Ultralytics pip-installs it on first use when it
+    # is missing, which a container (no network at run time) cannot do.
+    "lap==0.5.13",
     "numpy==2.5.2",
     "fastapi==0.115.14",
     "uvicorn[standard]==0.34.3",

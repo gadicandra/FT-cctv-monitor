@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api import auth, cameras, records, settings, streams, calibrations, helmet, diska
+from backend.app.api import auth, cameras, records, settings, streams, calibrations, helmet, diska, diska_upload
 from backend.app.services.diska_batch import DiskaBatchRunner
 from backend.app.services.helmet_worker_manager import HelmetWorkerManager
 from backend.app.services.worker_manager import WorkerManager
@@ -28,18 +28,27 @@ CORS_ALLOWED_ORIGINS = [
     origin.strip() for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
 ]
 
+# "full": every analytic. "speed": speed enforcement only (live speed camera,
+# DISKA batch and upload) for a server too small for the 1280-px helmet
+# model -- the helmet API is not mounted and the dashboard hides its menu.
+EDITION = os.environ.get("NETRA_EDITION", "full")
+if EDITION not in ("full", "speed"):
+    raise RuntimeError(f"NETRA_EDITION must be 'full' or 'speed', not {EDITION!r}")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.worker_manager = WorkerManager()
     # PRD §6.9: the helmet analytic has its own slot, independent of the
     # speed camera's -- both can run at once.
-    app.state.helmet_worker_manager = HelmetWorkerManager()
+    if EDITION == "full":
+        app.state.helmet_worker_manager = HelmetWorkerManager()
     # PRD §6.10: batch runs share the speed worker's slot.
     app.state.diska_runner = DiskaBatchRunner(app.state.worker_manager)
     yield
     app.state.diska_runner.stop()
-    app.state.helmet_worker_manager.stop_camera()
+    if EDITION == "full":
+        app.state.helmet_worker_manager.stop_camera()
 
 
 def create_app() -> FastAPI:
@@ -67,21 +76,22 @@ def create_app() -> FastAPI:
     app.include_router(calibrations.router)
     app.include_router(auth.router)
     app.include_router(settings.router)
-    app.include_router(helmet.router)
+    if EDITION == "full":
+        app.include_router(helmet.router)
     app.include_router(diska.router)
+    app.include_router(diska_upload.router)
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok"}
-        
+        return {"status": "ok", "edition": EDITION}
+
     # Mount frontend UI
-    import os
     from fastapi.staticfiles import StaticFiles
-    
+
     base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     frontend_dir = os.path.join(base_dir, "frontend")
     os.makedirs(frontend_dir, exist_ok=True)
-    
+
     app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
 
     return app

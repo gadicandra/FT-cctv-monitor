@@ -29,7 +29,7 @@ class TestTrackerConfigFile(unittest.TestCase):
 
 class TestVehicleTrackerWiring(unittest.TestCase):
     def _track_kwargs(self, **init_kwargs):
-        with mock.patch("vision.tracking.tracker.YOLO") as yolo:
+        with mock.patch("vision.tracking.tracker.load_yolo") as yolo:
             result = mock.Mock()
             result.boxes.id = None
             yolo.return_value.track.return_value = [result]

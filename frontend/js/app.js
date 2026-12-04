@@ -54,6 +54,7 @@ function renderCameras() {
     }
 
     currentCameras.forEach(cam => {
+        if (cam.helmet_portal && window.NETRA_EDITION === 'speed') return;  // no helmet analytic on this server
         if (cam.helmet_portal) {
             // Helmet cameras have lane polygons, not a calibration,
             // and run on their own worker -- controlled from /helmet.html.

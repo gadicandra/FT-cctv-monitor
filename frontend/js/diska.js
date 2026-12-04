@@ -1,7 +1,7 @@
 // Hak Cipta (c) 2026 Muhammad Zakiyyuddin Abdul Adhiim dan Garjita Adicandra. Seluruh hak dilindungi. Lihat LICENSE.
 // DISKA batch page (PRD §6.10, FR-34).
 
-const STATUS_BADGE = { done: 'badge-ok', processing: 'badge-warn', queued: 'badge-muted', error: 'badge-danger' };
+const STATUS_BADGE = { done: 'badge-ok', processing: 'badge-warn', queued: 'badge-muted', error: 'badge-danger', upload_error: 'badge-warn' };
 
 function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -58,7 +58,7 @@ def two_up(passenger_cls=HELMET_CLASS_NO_HELMET, driver_cls=HELMET_CLASS_HELMET,
     ]
 
 def make_detector() -> HelmetDetector:
-    with mock.patch("vision.helmet.detector.YOLO", return_value=FakeModel()):
+    with mock.patch("vision.helmet.detector.load_yolo", return_value=FakeModel()):
         return HelmetDetector("unused.pt", ZONES)
 
 def run(detector, scene, frames, start=0):

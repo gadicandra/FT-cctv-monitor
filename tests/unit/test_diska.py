@@ -197,7 +197,7 @@ class TestChunkedUpload(unittest.TestCase):
         def route(req, timeout=None):
             m, url = req.get_method(), req.full_url
             opener.calls.append((m, url))
-            opener.bodies.append(len(req.data or b""))
+            opener.bodies.append(len(req.data) if isinstance(req.data, (bytes, bytearray)) else 0)
             if m == "PROPFIND" and url.startswith(self.UP):
                 return _Resp(_propfind([(f"/remote.php/dav/uploads/adi/x/{n}", False, "e", s, "Thu, 05 Nov 2026 01:00:00 GMT") for n, s in have]))
             if m == "PROPFIND":
@@ -218,7 +218,8 @@ class TestChunkedUpload(unittest.TestCase):
         client, o = self._client()
         self.assertTrue(client.upload_file(p, "Folder A/Video CCTV", chunk_bytes=4096, sleep=lambda s: None))
         methods = [m for m, _ in o.calls]
-        self.assertEqual(methods, ["PROPFIND", "MKCOL", "PROPFIND", "PUT", "PUT", "PUT", "PUT", "MOVE"])
+        # PROPFIND dest folder, PROPFIND its free space (fake: unknown), MKCOL, PROPFIND chunks
+        self.assertEqual(methods, ["PROPFIND", "PROPFIND", "MKCOL", "PROPFIND", "PUT", "PUT", "PUT", "PUT", "MOVE"])
         puts = [(u.rsplit("/", 1)[-1], n) for (m, u), n in zip(o.calls, o.bodies) if m == "PUT"]
         self.assertEqual(puts, [("00001", 4096), ("00002", 4096), ("00003", 4096), ("00004", 5)])
         self.assertTrue(o.calls[-1][1].endswith("/.file"))
@@ -240,3 +241,68 @@ class TestChunkedUpload(unittest.TestCase):
             client.upload_file(p, "Folder A/Video CCTV", chunk_bytes=4096, sleep=lambda s: None)
         self.assertNotIn("s3cret", str(e.exception))
         self.assertEqual([m for m, _ in o.calls].count("PUT"), 1)
+
+    def test_full_destination_fails_before_sending(self):
+        p = self._file(3 * 4096)
+        quota = (b'<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop>'
+                 b"<d:quota-available-bytes>5000</d:quota-available-bytes></d:prop></d:propstat></d:response></d:multistatus>")
+        calls = []
+        def opener(req, timeout=None):
+            calls.append(req.get_method())
+            if req.get_method() == "PROPFIND" and req.headers.get("Depth") == "0":
+                return _Resp(quota)
+            return _Resp(_propfind([]))
+        with self.assertRaises(DiskaError) as e:
+            DiskaClient(CONFIG, opener=opener).upload_file(p, "Folder A/Video CCTV", chunk_bytes=4096)
+        self.assertEqual(e.exception.status, 507)
+        self.assertNotIn("PUT", calls)
+        self.assertNotIn("MKCOL", calls)
+
+class TestUploadTarget(unittest.TestCase):
+    """The browser picks the file name and folder: neither may climb out of
+    the DISKA account root."""
+
+    def test_rejects_traversal_and_keeps_normal_paths(self):
+        from fastapi import HTTPException
+        from backend.app.api.diska_upload import UploadTarget, _target
+        client = DiskaClient(CONFIG)
+        dest, key = _target(client, UploadTarget(name="a b.mp4", size=10, last_modified=1))
+        self.assertEqual(dest, "Folder A/Video CCTV/a b.mp4")
+        self.assertEqual(len(key), 32)
+        for name, folder in [("../x.mp4", None), ("a\\b.mp4", None), ("..", None),
+                             ("x.mp4", "a/../../b"), ("x.mp4", "a//b"), ("x.mp4", "./a")]:
+            with self.assertRaises(HTTPException, msg=(name, folder)):
+                _target(client, UploadTarget(name=name, size=10, last_modified=1, folder=folder))
+
+class TestResultBackup(unittest.TestCase):
+    """A failed result upload keeps a local copy and is retried from it next
+    run, without processing the video again."""
+
+    def test_failed_upload_is_backed_up_then_reuploaded(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from backend.app.services import diska_batch
+        runner = diska_batch.DiskaBatchRunner(worker_manager=None)
+        tmp = Path(tempfile.mkdtemp())
+        saved = {}
+        def fake_save(client, camera_id, session_id, name, start):
+            d = tmp / "2026-11-24"; d.mkdir(exist_ok=True)
+            (d / "v_pelanggar.xlsx").write_bytes(b"xlsx")
+            return 3, "Out/2026-11-24", d
+        runner._save_results = fake_save
+        runner._set_file = lambda file_id, **f: saved.update(f)
+        start = datetime.datetime(2026, 11, 24, 1, 0)
+
+        timeouts = FakeOpener({("MKCOL", f"{BASE}/Out/2026-11-24/"): 504})
+        with mock.patch("time.sleep"):
+            runner._finish(DiskaClient(CONFIG, opener=timeouts), 1, 7, 114, "v.mp4", start)
+        self.assertEqual(saved["status"], "upload_error")
+        self.assertIn("backed up", saved["error_message"])
+        self.assertTrue((tmp / "2026-11-24" / "v_pelanggar.xlsx").exists())
+        self.assertEqual([m for m, _ in timeouts.calls].count("MKCOL"), 4)  # retried
+
+        ok = FakeOpener({})
+        runner._finish(DiskaClient(CONFIG, opener=ok), 1, 7, 114, "v.mp4", start)
+        self.assertEqual(saved["status"], "done")
+        self.assertIn(("PUT", f"{BASE}/Out/2026-11-24/v_pelanggar.xlsx"), ok.calls)

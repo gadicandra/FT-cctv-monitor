@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from ultralytics import YOLO
 
 from vision.config import CLASS_CONFIDENCE_THRESHOLDS, VEHICLE_CLASS_IDS, YOLO_RAW_CONFIDENCE
+from vision.tracking.tracker import load_yolo
 
 
 @dataclass
@@ -20,7 +20,7 @@ class Detection:
 
 class VehicleDetector:
     def __init__(self, model_path: str | Path, inference_size: int) -> None:
-        self.model = YOLO(str(model_path))
+        self.model = load_yolo(model_path)
         self.inference_size = inference_size
 
     def detect(self, frame: np.ndarray) -> list[Detection]:

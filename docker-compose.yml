@@ -1,0 +1,52 @@
+# Run ONE of the two editions (they share port 8000 and the data volume).
+# Easiest: set it once in .env, then plain `docker compose up -d --build`:
+#   COMPOSE_PROFILES=speed            # server lemah: kecepatan + DISKA
+#   COMPOSE_PROFILES=full             # server kuat: seluruh website
+# Or per command: docker compose --profile speed up -d --build
+#
+# NVIDIA GPU server (full edition):
+#   TORCH_INDEX=https://download.pytorch.org/whl/cu130 \
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile full up -d --build
+#
+# Before the first start: put models/yolo11n.pt (and models/helm-v1.pt for
+# full) on the host, fill in .env, then create a login:
+#   docker compose --profile speed run --rm speed python scripts/create_admin.py --username admin
+x-netra: &netra
+  build:
+    context: .
+    args:
+      TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+  image: netra:${NETRA_IMAGE_TAG:-cpu}
+  env_file: .env
+  restart: unless-stopped
+  # Localhost only: put a reverse proxy with HTTPS (docs/DEPLOY.md) in
+  # front. The dashboard shows faces and number plates.
+  ports:
+    - "127.0.0.1:${NETRA_PORT:-8000}:8000"
+  volumes:
+    - netra-data:/data
+    - netra-frames:/app/outputs/calibration_frames
+    - ./models:/app/models:ro
+
+services:
+  speed:
+    <<: *netra
+    profiles: ["speed"]
+    environment:
+      NETRA_EDITION: speed
+    # One speed camera at 1280x720 on CPU; the 4K decode of a DISKA batch
+    # is the heaviest job.
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  full:
+    <<: *netra
+    profiles: ["full"]
+    environment:
+      NETRA_EDITION: full
+
+volumes:
+  netra-data:
+  netra-frames:
