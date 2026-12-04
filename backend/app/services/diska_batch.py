@@ -32,6 +32,9 @@ POLL_SECONDS = 2.0
 # FR-35: result folders on DISKA older than this are deleted by the retention
 # job. Agreed with the SHE team; not the local snapshot period (FR-17).
 DEFAULT_RESULT_RETENTION_DAYS = 60
+# A video whose processing fails (network, DISKA timeout) is run again from
+# the start within the same batch before it is marked "error".
+VIDEO_ATTEMPTS = 3
 # Every result is written here before it is uploaded, so a failed upload
 # never loses an hour of processing: the next run re-uploads from this copy
 # (status "upload_error") instead of processing the video again.
@@ -196,19 +199,28 @@ class DiskaBatchRunner:
             return
         self._set_file(file_id, status="processing", error_message=None, recording_start=start_utc)
 
-        try:
-            self._manager.start_recorded(camera_id, client.stream_url(path), start_utc, SessionLocal(), recording_name=name)
-        except Exception as e:  # CalibrationError, HTTPException, ...
-            self._set_file(file_id, status="error", error_message=str(getattr(e, "detail", e)),
-                           processed_at=datetime.datetime.utcnow())
-            return
+        for attempt in range(1, VIDEO_ATTEMPTS + 1):
+            try:
+                self._manager.start_recorded(camera_id, client.stream_url(path), start_utc, SessionLocal(), recording_name=name)
+            except Exception as e:  # CalibrationError, HTTPException, ...: not a network problem
+                self._set_file(file_id, status="error", error_message=str(getattr(e, "detail", e)),
+                               processed_at=datetime.datetime.utcnow())
+                return
 
-        status = self._wait_for_worker()
-        if status.get("status") == "error" or not status.get("completed"):
+            status = self._wait_for_worker()
+            if status.get("status") != "error" and status.get("completed"):
+                break
             message = status.get("error_message") or "stopped before the end of the video"
-            self._set_file(file_id, status="error", error_message=message, processed_at=datetime.datetime.utcnow())
             self._manager.stop_camera()
-            return
+            if self._stop.is_set() or attempt == VIDEO_ATTEMPTS:
+                self._set_file(file_id, status="error", processed_at=datetime.datetime.utcnow(),
+                               error_message=f"{message} (attempt {attempt}/{VIDEO_ATTEMPTS}); retried on the next run")
+                return
+            logger.warning("DISKA batch: %s failed (%s); retrying %d/%d", name, message, attempt + 1, VIDEO_ATTEMPTS)
+            self._set_file(file_id, error_message=f"{message}; retrying ({attempt + 1}/{VIDEO_ATTEMPTS})")
+            with self._lock:
+                self._state["current"] = f"{name} (retry {attempt + 1}/{VIDEO_ATTEMPTS})"
+            self._stop.wait(10)
         session_id = self._manager.current_session_id()
         start_utc = self._manager.get_recording_start() or start_utc
         self._manager.stop_camera()

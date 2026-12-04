@@ -306,3 +306,61 @@ class TestResultBackup(unittest.TestCase):
         runner._finish(DiskaClient(CONFIG, opener=ok), 1, 7, 114, "v.mp4", start)
         self.assertEqual(saved["status"], "done")
         self.assertIn(("PUT", f"{BASE}/Out/2026-11-24/v_pelanggar.xlsx"), ok.calls)
+
+class TestRemoteResume(unittest.TestCase):
+    """A DISKA read that drops mid-video resumes at the next frame instead
+    of failing the whole hour."""
+
+    def test_drop_mid_video_reopens_and_seeks(self):
+        from unittest import mock
+        from backend.app.services import worker as w
+        cw = CVWorker.__new__(CVWorker)
+        cw._stop_event = __import__("threading").Event()
+        cw._lock = __import__("threading").Lock()
+        cw.camera_config = {"video_url": "https://diska.example/v.mp4"}
+        old = mock.Mock(is_url=True, frame_count=86413)
+        cw._capture = old
+        fresh = mock.Mock()
+        with mock.patch.object(w, "VideoFileCapture", return_value=fresh), \
+             mock.patch.object(cw._stop_event, "wait", return_value=False):
+            self.assertTrue(cw._resume_remote(405, 0))
+        fresh.seek.assert_called_once_with(405)
+        old.release.assert_called_once()
+        self.assertIs(cw._capture, fresh)
+
+    def test_real_end_or_spent_budget_does_not_resume(self):
+        from unittest import mock
+        cw = CVWorker.__new__(CVWorker)
+        cw._stop_event = __import__("threading").Event()
+        cw._capture = mock.Mock(is_url=True, frame_count=86413)
+        self.assertFalse(cw._resume_remote(86412, 0))                     # finished
+        self.assertFalse(cw._resume_remote(405, 5))                       # attempts spent
+        cw._capture = mock.Mock(is_url=False, frame_count=86413)
+        self.assertFalse(cw._resume_remote(405, 0))                       # local file
+
+
+class TestBatchVideoRetry(unittest.TestCase):
+    def test_failed_video_is_rerun_before_marked_error(self):
+        from unittest import mock
+        from backend.app.services import diska_batch
+        manager = mock.Mock()
+        manager.get_status.side_effect = [
+            {"status": "error", "error_message": "remote video ended early: 405 of 86413 frames read"},
+            {"status": "stopped", "completed": True},
+        ]
+        manager.current_session_id.return_value = 9
+        manager.get_recording_start.return_value = None
+        runner = diska_batch.DiskaBatchRunner(manager)
+        runner._stop.wait = lambda s: False
+        updates = []
+        runner._set_file = lambda file_id, **f: updates.append(f)
+        runner._finish = mock.Mock()
+        row = mock.Mock(path="F/Jl. Lingkar Selatan DTNTF 12-2-2026, 14.59.57 GMT+7 - 12-2-2026, 15.59.57 GMT+7.mp4",
+                        status="queued", session_id=None, recording_start=None)
+        db = mock.Mock(); db.query.return_value.filter.return_value.one.return_value = row
+        with mock.patch.object(diska_batch, "SessionLocal", return_value=db):
+            runner._process_one(DiskaClient(CONFIG, opener=FakeOpener({})), 1, 2)
+        self.assertEqual(manager.start_recorded.call_count, 2)
+        self.assertTrue(any("retrying (2/3)" in (u.get("error_message") or "") for u in updates))
+        runner._finish.assert_called_once()
+        self.assertFalse(any(u.get("status") == "error" for u in updates))

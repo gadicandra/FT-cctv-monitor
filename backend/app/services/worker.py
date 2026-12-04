@@ -55,6 +55,10 @@ JPEG_QUALITY = 80
 # shortfall is normal -- OpenCV and the container's nb_frames often disagree
 # by a frame or two at the end.
 SHORT_READ_TOLERANCE_FRAMES = 48
+# A DISKA read that drops mid-video is reopened and resumed at the next
+# frame (exact seek), so an hour of processing is not lost to one dropped
+# connection. Each reopen itself retries the connect (VideoFileCapture).
+REMOTE_RESUME_ATTEMPTS = 5
 
 logger = logging.getLogger(__name__)
 
@@ -251,6 +255,32 @@ class CVWorker:
             return None
         return target if check_scalable(capture.resolution, target) else None
 
+    def _resume_remote(self, frames_read: int, attempt: int) -> bool:
+        """A remote file that stopped short: reopen it and seek to the next
+        frame. True if reading can go on; False if it truly ended, was
+        stopped, or every attempt failed (the caller then reports it)."""
+        capture = self._capture
+        expected = capture.frame_count
+        tolerance = max(SHORT_READ_TOLERANCE_FRAMES, expected * 0.01)
+        if not getattr(capture, "is_url", False) or expected <= 0 or frames_read >= expected - tolerance:
+            return False
+        if attempt >= REMOTE_RESUME_ATTEMPTS or self._stop_event.is_set():
+            return False
+        logger.warning("Remote video dropped at frame %d of %d; resuming (attempt %d/%d)",
+                       frames_read, expected, attempt + 1, REMOTE_RESUME_ATTEMPTS)
+        self._stop_event.wait(min(2 ** attempt, 30))
+        if self._stop_event.is_set():
+            return False
+        try:
+            fresh = VideoFileCapture(self.camera_config["video_url"])
+        except VideoOpenError:
+            return self._resume_remote(frames_read, attempt + 1)
+        fresh.seek(frames_read)
+        with self._lock:
+            capture.release()
+            self._capture = fresh
+        return True
+
     def _finish_file(self, capture, frames_read: int) -> None:
         """End of a file source. For a remote file, a read that stops well
         short of the declared frame count is a dropped connection (FR-31),
@@ -427,6 +457,7 @@ class CVWorker:
         frame_durations: deque[float] = deque(maxlen=FPS_WINDOW)
         frame_index = 0
         consecutive_read_failures = 0
+        resume_attempts = 0
 
         while True:
             if self._stop_event.is_set():
@@ -436,7 +467,11 @@ class CVWorker:
             frame = capture.read()
             if frame is None:
                 if not is_rtsp:
-                    self._finish_file(capture, frame_index)
+                    if self._resume_remote(frame_index, resume_attempts):
+                        resume_attempts += 1
+                        capture = self._capture
+                        continue
+                    self._finish_file(self._capture, frame_index)
                     return
 
                 consecutive_read_failures += 1
@@ -468,6 +503,7 @@ class CVWorker:
                 continue
 
             consecutive_read_failures = 0
+            resume_attempts = 0  # the budget is per drop, not per video
             if fit_target is not None:
                 frame = fit_frame(frame, fit_target)
             tracked_vehicles = tracker.track(frame)
