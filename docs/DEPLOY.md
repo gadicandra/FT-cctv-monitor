@@ -7,6 +7,8 @@ tetapi **GitHub, PyPI, dan Docker Hub diblokir** sehingga image dibangun di lapt
 
 Mode yang dipakai: **Kecepatan** (`speed`). Mode Full (helm) butuh RAM ≥ 16 GB atau GPU.
 
+Server yang sudah berjalan dengan versi lama: ikuti [`UPDATE.md`](UPDATE.md).
+
 ---
 
 ## 1. Build image di laptop dan kirim ke server
