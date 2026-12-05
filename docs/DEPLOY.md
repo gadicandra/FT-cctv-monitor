@@ -1,6 +1,11 @@
 # Deploy NETRA di Server
 
-Server Ubuntu 22.04/24.04 dengan akses SSH dan `sudo`. Pilih **satu** mode:
+Server Ubuntu 22.04/24.04 dengan akses SSH dan `sudo`. Versi lengkap (cek kesiapan server,
+jaringan Wi-Fi/LAN kampus, izin Cloudflare, pemantauan resource):
+[`tutorial_server.md`](tutorial_server.md). Cek server sebelum memasang:
+`CAMERA=<ip-protect>:7441 bash scripts/cek_server.sh` (hanya membaca, tanpa `sudo`).
+
+Pilih **satu** mode:
 
 | Mode | Server | Menu |
 |---|---|---|

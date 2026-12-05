@@ -193,8 +193,8 @@ vision/          Pengolahan gambar (tanpa ketergantungan web)
   video/           Membaca kamera/berkas, anotasi, penyesuaian ukuran
 frontend/        Dashboard web (HTML, CSS, JavaScript)
 configs/         Kalibrasi contoh, area lajur gerbang, pengaturan pelacak
-scripts/         Membuat akun, mengunduh model, retensi, cadangan, impor kalibrasi, DISKA
-docs/            Panduan deploy server dan panduan DISKA
+scripts/         Membuat akun, mengunduh model, retensi, cadangan, impor kalibrasi, DISKA, cek server
+docs/            Deploy ringkas (DEPLOY.md), tutorial server lengkap, panduan DISKA
 tests/           Pengujian otomatis
 Dockerfile, docker-compose*.yml   Menjalankan di server (docs/DEPLOY.md)
 ```
