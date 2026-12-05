@@ -8,11 +8,11 @@ enforced by tests/test_boundaries.py.
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.app.api.dependencies import get_current_user, get_worker_manager
+from backend.app.api.dependencies import get_current_user, require_developer, get_worker_manager
 from backend.app.db.database import get_db
 from backend.app.db.models import Camera
 from backend.app.schemas.camera import CameraCreate, CameraResponse, CameraUpdate
@@ -34,7 +34,7 @@ ALLOWED_FILE_SOURCE_DIR = (REPO_ROOT / "datasets" / "videos").resolve()
 # a public dashboard. This is FR-25 applied broadly, not FR-26
 # (role-based authorization, still M2) -- there is only one role here,
 # "logged in," not distinct operator/supervisor permissions per endpoint.
-router = APIRouter(prefix="/api/cameras", tags=["cameras"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/cameras", tags=["cameras"], dependencies=[Depends(require_developer)])
 
 
 def _source_host(source_type: str, source_url: str | None) -> str | None:
@@ -123,10 +123,14 @@ def test_connection(body: ConnectionTestRequest) -> ConnectionTestResponse:
 
 @router.post("/start")
 def start_camera(
+    request: Request,
     body: StartCameraRequest,
     manager: WorkerManager = Depends(get_worker_manager),
     db: Session = Depends(get_db),
 ) -> dict:
+    watchdog = request.app.state.watchdog
+    if body.camera_id == watchdog.camera_id:
+        watchdog.resume()
     try:
         manager.start_camera(body.camera_id, db)
     except CameraAlreadyRunningError:
@@ -138,7 +142,9 @@ def start_camera(
 
 
 @router.post("/stop")
-def stop_camera(manager: WorkerManager = Depends(get_worker_manager)) -> dict:
+def stop_camera(request: Request, manager: WorkerManager = Depends(get_worker_manager)) -> dict:
+    # A deliberate stop: the 24/7 watchdog must not restart it until Start.
+    request.app.state.watchdog.pause()
     manager.stop_camera()
     return {"status": "stopped"}
 

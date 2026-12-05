@@ -12,10 +12,10 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.app.api.dependencies import get_current_user
+from backend.app.api.dependencies import get_current_user, require_developer
 from backend.app.services.diska_client import CHUNK_BYTES, MAX_CHUNKS, DiskaClient, DiskaConfig, DiskaError
 
-router = APIRouter(prefix="/api/diska/upload", tags=["diska-upload"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/diska/upload", tags=["diska-upload"], dependencies=[Depends(require_developer)])
 
 class UploadTarget(BaseModel):
     name: str = Field(min_length=1, max_length=255)

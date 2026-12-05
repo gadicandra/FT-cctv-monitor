@@ -38,7 +38,7 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
         samesite="lax",
         max_age=auth_service.SESSION_DURATION_HOURS * 3600,
     )
-    return UserResponse(id=user.id, username=user.username)
+    return UserResponse(id=user.id, username=user.username, role=user.role)
 
 
 @router.post("/logout")
@@ -52,4 +52,4 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=UserResponse)
 def me(user: User = Depends(get_current_user)):
-    return UserResponse(id=user.id, username=user.username)
+    return UserResponse(id=user.id, username=user.username, role=user.role)

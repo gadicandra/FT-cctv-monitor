@@ -11,10 +11,10 @@ import logging
 import zipfile
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
-from backend.app.api.dependencies import get_current_user, get_worker_manager
+from backend.app.api.dependencies import get_current_user, get_worker_manager, require_developer
 from backend.app.db.models import User
 from backend.app.services.worker_manager import WorkerManager
 from backend.app.services.xlsx_export import build_xlsx
@@ -28,6 +28,19 @@ from sqlalchemy.orm.query import Query
 from backend.app.db.database import get_db
 
 logger = logging.getLogger(__name__)
+
+@router.get("/alerts")
+def alerts(request: Request) -> dict:
+    """24/7 camera health for the dashboard banner, every role."""
+    return request.app.state.watchdog.status()
+
+@router.get("/speed-cameras")
+def list_speed_cameras(db: Session = Depends(get_db)) -> list[dict]:
+    """Names for the Speed Records camera filter -- read-only, for every
+    role. No source URL, credential or calibration is exposed."""
+    from backend.app.db.models import Camera
+    rows = db.query(Camera.id, Camera.name).filter(Camera.is_deleted == False, Camera.helmet_portal.is_(None)).order_by(Camera.id).all()  # noqa: E712
+    return [{"id": r.id, "name": r.name} for r in rows]
 
 MAX_PAGE_SIZE = 200
 
@@ -297,7 +310,7 @@ def export_speed_records_xlsx(
 DELETE_CHUNK_SIZE = 500
 
 
-@router.delete("/speed-records")
+@router.delete("/speed-records", dependencies=[Depends(require_developer)])
 def delete_speed_records(
     camera_id: int | None = None,
     vehicle_class: str | None = None,

@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.query import Query
 
-from backend.app.api.dependencies import get_current_user
+from backend.app.api.dependencies import get_current_user, require_developer
 from backend.app.db.database import get_db
 from backend.app.db.models import Camera, HelmetViolation, User
 from backend.app.services.helmet_worker import HelmetZoneError
@@ -32,7 +32,7 @@ from backend.app.services.xlsx_export import build_xlsx
 logger = logging.getLogger(__name__)
 
 # Same auth as every other router: every endpoint needs a logged-in session.
-router = APIRouter(prefix="/api/helmet", tags=["helmet"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/helmet", tags=["helmet"], dependencies=[Depends(require_developer)])
 
 MAX_PAGE_SIZE = 200
 MAX_EXPORT_ROWS = 100_000

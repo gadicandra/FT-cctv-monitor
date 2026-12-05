@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from typing import List
 
-from backend.app.api.dependencies import get_current_user
+from backend.app.api.dependencies import get_current_user, require_developer
 from backend.app.db.database import get_db
 from backend.app.db.models import Calibration, Camera
 from backend.app.schemas.calibration import CalibrationCreate, CalibrationResponse
@@ -18,7 +18,7 @@ from backend.app.services.frame_capture_service import (
 # Pilot-scope auth (M1.6 addendum): see cameras.py's router for the
 # reasoning -- calibration data is not public.
 router = APIRouter(
-    prefix="/api/cameras/{camera_id}/calibrations", tags=["calibrations"], dependencies=[Depends(get_current_user)]
+    prefix="/api/cameras/{camera_id}/calibrations", tags=["calibrations"], dependencies=[Depends(require_developer)]
 )
 
 

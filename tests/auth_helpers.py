@@ -24,7 +24,7 @@ def create_test_user() -> int:
         existing = db.query(User).filter(User.username == TEST_USERNAME).first()
         if existing:
             return existing.id
-        user = User(username=TEST_USERNAME, password_hash=hash_password(TEST_PASSWORD))
+        user = User(username=TEST_USERNAME, password_hash=hash_password(TEST_PASSWORD), role="developer")
         db.add(user)
         db.commit()
         db.refresh(user)

@@ -19,10 +19,13 @@ x-netra: &netra
   image: netra:${NETRA_IMAGE_TAG:-cpu}
   env_file: .env
   restart: unless-stopped
-  # Localhost only: put a reverse proxy with HTTPS (docs/DEPLOY.md) in
-  # front. The dashboard shows faces and number plates.
+  # Localhost only: the campus reaches it through the https service below.
   ports:
     - "127.0.0.1:${NETRA_PORT:-8000}:8000"
+  # Same name for either edition, so the https proxy always finds it.
+  networks:
+    default:
+      aliases: [app]
   volumes:
     - netra-data:/data
     - netra-frames:/app/outputs/calibration_frames
@@ -47,6 +50,23 @@ services:
     environment:
       NETRA_EDITION: full
 
+  # HTTPS on ports 80/443 of the server, like UniFi Protect:
+  # https://<NETRA_HOST>, no port number. Added with the profile "https":
+  #   COMPOSE_PROFILES=speed,https
+  https:
+    image: caddy:2.11.7-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    environment:
+      NETRA_HOST: ${NETRA_HOST:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - netra-caddy:/data
+
 volumes:
   netra-data:
   netra-frames:
+  netra-caddy:

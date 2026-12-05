@@ -12,6 +12,9 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     username = Column(String, unique=True, nullable=False, index=True)
     password_hash = Column(String, nullable=False)
+    # "developer": full control (cameras, calibration, DISKA, settings).
+    # "viewer": only browse/filter speed records and download Excel/ZIP.
+    role = Column(String, nullable=False, default="viewer", server_default="developer")
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     sessions = relationship("UserSession", back_populates="user")

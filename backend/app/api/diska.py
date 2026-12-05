@@ -4,13 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from backend.app.api.dependencies import get_current_user
+from backend.app.api.dependencies import get_current_user, require_developer
 from backend.app.db.database import get_db
 from backend.app.db.models import Camera, DiskaFile
 from backend.app.services.diska_batch import BatchAlreadyRunningError, DiskaBatchRunner
 from backend.app.services.diska_client import DiskaConfig, DiskaError
 
-router = APIRouter(prefix="/api/diska", tags=["diska"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/diska", tags=["diska"], dependencies=[Depends(require_developer)])
 
 def get_runner(request: Request) -> DiskaBatchRunner:
     return request.app.state.diska_runner

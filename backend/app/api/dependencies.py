@@ -28,3 +28,10 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return user
+
+def require_developer(user: User = Depends(get_current_user)) -> User:
+    """Everything that changes the system: cameras, calibration, start/stop,
+    DISKA, settings, deleting records. Viewers only read and download."""
+    if user.role != "developer":
+        raise HTTPException(status_code=403, detail="Developer role required")
+    return user

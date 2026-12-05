@@ -125,6 +125,12 @@ class WorkerManager:
 
             worker = CVWorker(camera_config)
             worker.start()  # Raises CalibrationError if FR-06 check fails
+            if worker.get_status()["status"] == "error":
+                # The source could not be opened; no thread runs, so a
+                # session opened now would never be closed. Keep the worker
+                # only so get_status() reports the error.
+                self._worker = worker
+                return
 
             # If start() succeeds without raising, create processing_session
             proc_session = ProcessingSession(

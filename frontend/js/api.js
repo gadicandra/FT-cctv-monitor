@@ -27,6 +27,10 @@ class ApiClient {
         }
     }
 
+    static async getSpeedCameras() {
+        return this.request('/speed-cameras');
+    }
+
     static async getCameras() {
         return this.request('/cameras');
     }

@@ -6,6 +6,26 @@
 // addendum).
 document.addEventListener('DOMContentLoaded', refreshAuthStatus);
 document.addEventListener('DOMContentLoaded', applyEdition);
+document.addEventListener('DOMContentLoaded', () => { checkAlerts(); setInterval(checkAlerts, 30000); });
+
+// 24/7 speed camera alert (backend/app/services/watchdog.py): a red banner
+// on every page once the camera failed ALWAYS_ON_MAX_RETRIES times in a row.
+async function checkAlerts() {
+    let a;
+    try { a = await ApiClient.request('/alerts'); } catch (_) { return; }
+    let banner = document.getElementById('alertBanner');
+    if (!a.alert) { if (banner) banner.remove(); return; }
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'alertBanner';
+        banner.setAttribute('role', 'alert');
+        banner.style.cssText = 'position:sticky;top:0;z-index:50;background:#b00020;color:#fff;padding:.75rem 1rem;font-weight:600;';
+        (document.querySelector('.main-content') || document.body).prepend(banner);
+    }
+    const since = a.alert_since ? new Date(a.alert_since).toLocaleString('id-ID') : '';
+    banner.textContent = `Kamera kecepatan 24/7 mati: gagal ${a.failures}× berturut-turut sejak ${since}. `
+        + `Sistem tetap mencoba tiap 10 menit. Penyebab terakhir: ${a.last_error || 'tidak diketahui'}`;
+}
 
 // NETRA_EDITION=speed (backend/app/main.py): no helmet analytic on this
 // server, so hide its menu and camera options instead of showing dead links.
@@ -27,6 +47,7 @@ async function refreshAuthStatus() {
             if (el) {
                 el.innerHTML = `<span>${user.username}</span><a href="#" onclick="doLogout(event)">Log out</a>`;
             }
+            applyRole(user.role);
         });
     } catch (e) {
         // Not logged in -- this page can't do anything useful without a
@@ -46,4 +67,17 @@ async function doLogout(event) {
         console.error(e);
     }
     window.location.href = '/login.html';
+}
+
+// Viewer accounts only browse speed records and download Excel/ZIP; the
+// server enforces this (403), this only hides what they cannot use.
+const VIEWER_PAGES = ['/records.html'];
+function applyRole(role) {
+    window.NETRA_ROLE = role;
+    if (role === 'developer') return;
+    if (!VIEWER_PAGES.includes(window.location.pathname)) { window.location.replace('/records.html'); return; }
+    document.querySelectorAll('.sidebar .nav-links a, .mobile-nav a').forEach((a) => {
+        if (!VIEWER_PAGES.includes(a.getAttribute('href'))) a.remove();
+    });
+    document.querySelectorAll('[data-developer-only]').forEach((el) => el.remove());
 }

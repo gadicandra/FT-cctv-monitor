@@ -20,7 +20,10 @@ from backend.app.services.auth_service import hash_password
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--username", help="Admin username (prompted if omitted)")
+    parser.add_argument("--username", help="Username (prompted if omitted)")
+    parser.add_argument("--role", choices=["viewer", "developer"], default="viewer",
+                        help="viewer: browse speed records and download Excel/ZIP only (default). "
+                             "developer: full control (cameras, calibration, DISKA, settings).")
     args = parser.parse_args()
 
     username = args.username or input("Username: ").strip()
@@ -43,10 +46,10 @@ def main() -> None:
             print(f"A user named '{username}' already exists.", file=sys.stderr)
             sys.exit(1)
 
-        user = User(username=username, password_hash=hash_password(password))
+        user = User(username=username, password_hash=hash_password(password), role=args.role)
         db.add(user)
         db.commit()
-        print(f"Created admin account '{username}'.")
+        print(f"Created {args.role} account '{username}'.")
     finally:
         db.close()
 

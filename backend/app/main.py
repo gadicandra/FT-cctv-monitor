@@ -13,7 +13,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.api import auth, cameras, records, settings, streams, calibrations, helmet, diska, diska_upload
+from backend.app.db.database import SessionLocal
 from backend.app.services.diska_batch import DiskaBatchRunner
+from backend.app.services.watchdog import Watchdog
 from backend.app.services.helmet_worker_manager import HelmetWorkerManager
 from backend.app.services.worker_manager import WorkerManager
 
@@ -45,7 +47,12 @@ async def lifespan(app: FastAPI):
         app.state.helmet_worker_manager = HelmetWorkerManager()
     # PRD §6.10: batch runs share the speed worker's slot.
     app.state.diska_runner = DiskaBatchRunner(app.state.worker_manager)
+    # 24/7 speed camera (ALWAYS_ON_CAMERA_ID): restarted on failure, alert
+    # after ALWAYS_ON_MAX_RETRIES consecutive failures.
+    app.state.watchdog = Watchdog(app.state.worker_manager, app.state.diska_runner, SessionLocal)
+    app.state.watchdog.start()
     yield
+    app.state.watchdog.stop()
     app.state.diska_runner.stop()
     if EDITION == "full":
         app.state.helmet_worker_manager.stop_camera()

@@ -1,0 +1,19 @@
+# HTTPS front door for NETRA, like UniFi Protect: https://<server-ip>, no
+# port. `tls internal` signs the certificate with Caddy's own authority, so
+# browsers show a one-time certificate warning (as they do for Protect).
+# Plain http:// is redirected to https:// automatically.
+{
+	# Browsers send no server name (SNI) when the address is an IP, so
+	# tell Caddy which certificate to use then.
+	default_sni {$NETRA_HOST}
+}
+
+https://{$NETRA_HOST}, https://localhost {
+	tls internal
+	encode gzip
+	# DISKA uploads arrive in 50 MB chunks.
+	request_body {
+		max_size 64MB
+	}
+	reverse_proxy app:8000
+}

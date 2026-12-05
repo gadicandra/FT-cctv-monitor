@@ -92,6 +92,10 @@ model helm privat (`helm-v1.pt`/`helm-v2.pt`, hanya dengan izin pencipta).
 | **Upload DISKA** | Mengunggah video besar ke DISKA per potongan 50 MB, bisa dilanjutkan bila terputus |
 | **Settings** | Lama penyimpanan data |
 
+**Peran akun:** `developer` memakai semua menu; `viewer` hanya melihat **Speed
+Records** (memfilter, unduh Excel dan ZIP foto). Peran diatur dengan
+`scripts/create_admin.py --role` dan `scripts/set_role.py`.
+
 ### 3.2 Mendaftarkan kamera
 
 **Cameras → + Add camera**, lalu isi:

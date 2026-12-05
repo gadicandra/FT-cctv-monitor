@@ -15,14 +15,18 @@ Mode yang dipakai: **Kecepatan** (`speed`). Mode Full (helm) butuh RAM ≥ 16 GB
 cd /media/adi/CodingSpace/IT_Things/smart-cctv-monitor
 git pull
 docker build -t netra:cpu .
-docker save netra:cpu | gzip | ssh <user>@<server> 'gunzip | docker load'
+docker save netra:cpu caddy:2.11.7-alpine | gzip | ssh <user>@<server> 'gunzip | docker load'
 ```
+
+`caddy` ikut dikirim karena server tidak bisa mengunduh dari Docker Hub
+(`docker pull caddy:2.11.7-alpine` dulu di laptop jika belum ada).
 
 ## 2. Kirim berkas pendukung
 
 ```bash
-ssh <user>@<server> 'mkdir -p ~/netra/models'
+ssh <user>@<server> 'mkdir -p ~/netra/models ~/netra/deploy'
 scp docker-compose.yml env.example <user>@<server>:~/netra/
+scp deploy/Caddyfile <user>@<server>:~/netra/deploy/
 scp models/yolo11n.pt <user>@<server>:~/netra/models/
 ```
 
@@ -34,7 +38,10 @@ cp env.example .env && chmod 600 .env && nano .env
 ```
 
 ```
-COMPOSE_PROFILES=speed
+COMPOSE_PROFILES=speed,https
+NETRA_HOST=<ip-server>
+ALWAYS_ON_CAMERA_ID=<id kamera DTNTF di halaman Cameras>
+ALWAYS_ON_MAX_RETRIES=10
 DTNTF_RTSP_TOKEN=<token saja, bagian antara 7441/ dan ?>
 DISKA_BASE_URL=https://diska.ugm.ac.id/remote.php/dav/files/<USERNAME>
 DISKA_USER=<USERNAME>
@@ -51,7 +58,20 @@ NETRA akan berebut kamera dan CPU.
 ```bash
 docker compose up -d                 # tanpa --build: memakai image dari langkah 1
 docker compose ps                    # STATUS: healthy
-docker compose exec speed python scripts/create_admin.py --username admin
+```
+
+Akun dan peran:
+
+| Peran | Bisa |
+|---|---|
+| `developer` | Semua menu: kamera, kalibrasi, start/stop, DISKA, pengaturan, hapus catatan |
+| `viewer` | Hanya Speed Records: memfilter, unduh Excel, unduh ZIP foto |
+
+```bash
+docker compose exec speed python scripts/create_admin.py --username masaiti --role developer
+docker compose exec speed python scripts/create_admin.py --username sheftugm --role viewer
+docker compose exec speed python scripts/set_role.py --list            # cek peran semua akun
+docker compose exec speed python scripts/set_role.py --username <akun> --role viewer   # ubah peran
 ```
 
 Data lama dari laptop (kamera, kalibrasi, akun, catatan), opsional:
@@ -67,14 +87,25 @@ docker compose start speed && rm smart_cctv.db
 
 ## 5. Buka dasbor
 
-Dasbor hanya mendengarkan di `127.0.0.1:8000` server. Dari laptop di jaringan
-kampus (atau lewat VPN UGM):
+Dari perangkat apa pun di jaringan UGM (Wi-Fi atau LAN), seperti Protect:
 
-```bash
-ssh -L 8000:127.0.0.1:8000 <user>@<server>
-```
+**https://<ip-server>** (tanpa nomor port; `http://` dialihkan otomatis)
 
-Lalu buka <http://127.0.0.1:8000>.
+Sertifikatnya dibuat sendiri oleh server, sehingga browser menampilkan peringatan
+sekali di tiap perangkat (sama seperti Protect): pilih **Advanced → Proceed**.
+
+Jika halaman tidak terbuka dari Wi-Fi, akses Wi-Fi UGM ke server ini (port 80/443)
+masih diblokir: minta DSTI membukanya (lihat Permintaan ke DSTI).
+
+## 6. Kamera DTNTF 24/7
+
+Dengan `ALWAYS_ON_CAMERA_ID` terisi, server menyalakan kamera itu sendiri saat
+mulai, dan menyalakannya ulang setiap kali mati (jeda 30 detik, 1, 2, 4 ... menit).
+Setelah gagal `ALWAYS_ON_MAX_RETRIES` kali berturut-turut, **semua halaman dasbor
+menampilkan banner merah** berisi penyebab terakhir, dan server tetap mencoba tiap
+10 menit; banner hilang sendiri saat kamera kembali menyala normal. Tombol **Stop**
+di halaman Cameras menghentikan penyalaan ulang otomatis sampai **Start** ditekan
+lagi. DISKA Batch tetap bisa dijalankan; kamera menyala lagi setelah batch selesai.
 
 Di VM ini, pemantauan langsung mungkin tidak mengikuti fps kamera. Jika di Live View
 *Processing FPS* jauh di bawah *Video FPS*, gunakan **DISKA Batch** (setiap frame
@@ -89,6 +120,7 @@ tetap dibaca, hanya lebih lambat dari waktu nyata).
 git pull && docker build -t netra:cpu .
 docker save netra:cpu | gzip | ssh <user>@<server> 'gunzip | docker load'
 scp docker-compose.yml <user>@<server>:~/netra/
+scp deploy/Caddyfile <user>@<server>:~/netra/deploy/
 # server
 cd ~/netra && docker compose up -d
 ```
@@ -120,9 +152,11 @@ Cadangan dan retensi harian (`crontab -e`):
    `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`
    (atau alamat proxy yang harus dipakai). Setelah dibuka, build bisa langsung di
    server: `git clone` lalu `docker compose up -d --build`.
-4. **Akses dasbor dari luar kampus**: VPN UGM, atau subdomain dengan HTTPS
-   (Cloudflare Tunnel tidak bisa: port 7844 diblokir).
+4. **Akses dari Wi-Fi UGM ke server** (port 80 dan 443) jika belum terbuka.
+5. **(Opsional) Subdomain** (mis. `netra.ft.ugm.ac.id`) dengan sertifikat kampus,
+   agar peringatan sertifikat tidak muncul; dari luar kampus lewat VPN UGM.
 
-Catatan keamanan: jangan ubah port di `docker-compose.yml` menjadi `0.0.0.0`; port
-Docker melewati firewall. Semua halaman wajib login, dan token kamera serta app
-password DISKA tidak pernah masuk basis data, log, atau browser.
+Catatan keamanan: hanya Caddy (port 80/443) yang dibuka ke jaringan; aplikasi
+tetap di `127.0.0.1:8000`. Semua halaman wajib login, login dikunci setelah 5 kali
+gagal per 5 menit, dan token kamera serta app password DISKA tidak pernah masuk
+basis data, log, atau browser.
