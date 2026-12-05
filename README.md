@@ -67,8 +67,10 @@ NETRA dijalankan di server dengan Docker, dalam salah satu dari dua mode:
 | **Kecepatan** (`speed`) | CPU ≥ 4 thread, RAM ≥ 4 GB | Pemantauan kecepatan, DISKA Batch, Upload DISKA |
 | **Full** (`full`) | CPU ≥ 8 thread, RAM ≥ 16 GB, atau GPU NVIDIA | Semua fitur, termasuk pemeriksaan helm |
 
-Langkah lengkap (memasang Docker, model, pengaturan `.env`, akun login, membuka
-dasbor, dan pemeliharaan harian) ada di **[`docs/DEPLOY.md`](docs/DEPLOY.md)**.
+Langkah deploy ke server yang dipakai (mode Kecepatan; image dibangun di laptop
+karena server tidak bisa mengakses GitHub, PyPI, dan Docker Hub) ada di
+**[`docs/DEPLOY.md`](docs/DEPLOY.md)**. Mode Full di server lain: isi
+`COMPOSE_PROFILES=full` dan model helm, lalu `docker compose up -d --build`.
 
 Kamera RTSP hanya bisa dipakai bila server berada di jaringan yang menjangkau kamera.
 Model kecerdasan buatan tidak disimpan di repositori: `yolo11n.pt` (kecepatan) dan
@@ -193,8 +195,8 @@ vision/          Pengolahan gambar (tanpa ketergantungan web)
   video/           Membaca kamera/berkas, anotasi, penyesuaian ukuran
 frontend/        Dashboard web (HTML, CSS, JavaScript)
 configs/         Kalibrasi contoh, area lajur gerbang, pengaturan pelacak
-scripts/         Membuat akun, mengunduh model, retensi, cadangan, impor kalibrasi, DISKA, cek server
-docs/            Deploy ringkas (DEPLOY.md), tutorial server lengkap, panduan DISKA
+scripts/         Membuat akun, mengunduh model, retensi, cadangan, impor kalibrasi, DISKA
+docs/            Panduan deploy server (DEPLOY.md) dan panduan DISKA
 tests/           Pengujian otomatis
 Dockerfile, docker-compose*.yml   Menjalankan di server (docs/DEPLOY.md)
 ```
